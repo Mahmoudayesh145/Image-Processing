@@ -29,3 +29,5 @@ Thumbs.db
 # Model checkpoints / scratch logs
 *.log
 scratch/
+eda_output/
+
