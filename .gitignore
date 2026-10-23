@@ -1,0 +1,31 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Data and large files (DO NOT COMMIT THE DATASET)
+Training Set/
+Training_Set/
+dataset/
+data/
+*.zip
+*.tar.gz
+*.csv
+!predictions_sample.csv
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Model checkpoints / scratch logs
+*.log
+scratch/
