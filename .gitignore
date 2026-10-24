@@ -1,0 +1,29 @@
+# Ignore dataset folders
+Training Set/
+Training_Set/
+training set/
+training_set/
+dataset/
+data/
+
+# Python cache and byte-compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Output and log files
+*.log
+scratch/
+test_out.csv
+predictions.csv
