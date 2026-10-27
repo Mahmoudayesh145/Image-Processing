@@ -1,0 +1,87 @@
+======================================================================
+TRAFFIC SIGN RECOGNITION — ACCURACY & MISCLASSIFICATION BREAKDOWN
+======================================================================
+
+PART 1: UNSEEN 15% LOCKED TEST SET (1,170 IMAGES)
+(This is the true test: images the model NEVER saw during training)
+----------------------------------------------------------------------
+OVERALL TEST ACCURACY: 99.06% (1,159 out of 1,170 images correct)
+TOTAL TEST ERRORS:     11 errors out of 1,170 images
+
+CLASS 0 (Speed Limit 20):
+  - Got 28 out of 30 images correct (93.33%).
+  - The wrong 2 were:
+      * 2 misclassified as Class 1 (Speed Limit 30)
+
+CLASS 1 (Speed Limit 30):
+  - Got 389 out of 390 images correct (99.74%).
+  - The wrong 1 was:
+      * 1 misclassified as Class 0 (Speed Limit 20)
+
+CLASS 2 (No Heavy Trucks):
+  - Got 325 out of 330 images correct (98.48%).
+  - The wrong 5 were:
+      * 5 misclassified as Class 1 (Speed Limit 30)
+
+CLASS 3 (Priority at Intersection):
+  - Got 208 out of 210 images correct (99.05%).
+  - The wrong 2 were:
+      * 1 misclassified as Class 1 (Speed Limit 30)
+      * 1 misclassified as Class 2 (No Heavy Trucks)
+
+CLASS 4 (Go Straight):
+  - Got 209 out of 210 images correct (99.52%).
+  - The wrong 1 was:
+      * 1 misclassified as Class 2 (No Heavy Trucks)
+
+======================================================================
+PART 2: 5-FOLD CROSS-VALIDATION ON UNSEEN SPLITS (5,790 IMAGES)
+(Out-Of-Fold evaluation across all 5 validation folds)
+----------------------------------------------------------------------
+OVERALL CV ACCURACY: 97.43% (5,641 out of 5,790 images correct)
+TOTAL CV ERRORS:     149 errors out of 5,790 images
+
+CLASS 0 (Speed Limit 20):
+  - Got 153 out of 180 images correct (85.00%).
+  - The wrong 27 were:
+      * 27 misclassified as Class 1 (Speed Limit 30)
+
+CLASS 1 (Speed Limit 30):
+  - Got 1,770 out of 1,830 images correct (96.72%).
+  - The wrong 60 were:
+      * 17 misclassified as Class 0 (Speed Limit 20)
+      * 39 misclassified as Class 2 (No Heavy Trucks)
+      * 4 misclassified as Class 4 (Go Straight)
+
+CLASS 2 (No Heavy Trucks):
+  - Got 1,663 out of 1,680 images correct (98.99%).
+  - The wrong 17 were:
+      * 16 misclassified as Class 1 (Speed Limit 30)
+      * 1 misclassified as Class 3 (Priority at Intersection)
+
+CLASS 3 (Priority at Intersection):
+  - Got 1,098 out of 1,110 images correct (98.92%).
+  - The wrong 12 were:
+      * 5 misclassified as Class 1 (Speed Limit 30)
+      * 7 misclassified as Class 2 (No Heavy Trucks)
+
+CLASS 4 (Go Straight):
+  - Got 967 out of 990 images correct (97.68%).
+  - The wrong 23 were:
+      * 6 misclassified as Class 1 (Speed Limit 30)
+      * 11 misclassified as Class 2 (No Heavy Trucks)
+      * 6 misclassified as Class 3 (Priority at Intersection)
+
+======================================================================
+PART 3: FULL DATASET RETRAINED FIT (ALL 6,960 IMAGES)
+(Final production model fitted on 100% of data for submission)
+----------------------------------------------------------------------
+OVERALL FIT ACCURACY: 100.00% (6,960 out of 6,960 images correct)
+TOTAL ERRORS:         0 errors
+
+CLASS 0 (Speed Limit 20):             Got 210 out of 210 correct (100.00%)
+CLASS 1 (Speed Limit 30):             Got 2220 out of 2220 correct (100.00%)
+CLASS 2 (No Heavy Trucks):            Got 2010 out of 2010 correct (100.00%)
+CLASS 3 (Priority at Intersection):   Got 1320 out of 1320 correct (100.00%)
+CLASS 4 (Go Straight):                Got 1200 out of 1200 correct (100.00%)
+======================================================================

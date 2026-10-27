@@ -1,0 +1,36 @@
+# Python environment & cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Operating system & Editor temporary files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.kate-swp
+*~
+
+# Dataset files (large raw data and archives)
+Training Set/
+Training Set.zip
+Training\ Set/
+Training\ Set.zip
+
+# Large evaluation caches (cached feature arrays ~1.5 GB)
+evaluation_harness/*.joblib
+evaluation_harness/cli_test_dir/
+evaluation_harness/cli_predictions.csv
+
+# Output test predictions (autograder generates this dynamically)
+predictions.csv
+
+# Legacy starter model files
+sub_model.joblib
