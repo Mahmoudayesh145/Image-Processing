@@ -1,0 +1,26 @@
+========================================================================
+TRAFFIC SIGN RECOGNITION — SUBMISSION BUNDLE (STANDALONE & READY TO RUN)
+========================================================================
+
+This folder contains all essential files needed to run predictions on any computer.
+No training required.
+
+CONTENTS:
+  1. predict.py           -> The complete prediction pipeline.
+  2. model.zip            -> Trained model bundle (Primary SVM + Cascade Specialist).
+  3. requirements.txt     -> Minimal Python packages required.
+  4. sample_test_images/  -> 5 sample traffic signs to test immediately.
+
+------------------------------------------------------------------------
+HOW TO RUN ON ANY PC:
+------------------------------------------------------------------------
+
+Step 1: Install packages (in terminal):
+    pip install -r requirements.txt
+
+Step 2: Run predictions on any image folder:
+    python predict.py --input-dir sample_test_images --output-csv predictions.csv
+
+Step 3: View results:
+    Open predictions.csv to see the predicted class for each image.
+========================================================================

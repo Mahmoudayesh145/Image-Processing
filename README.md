@@ -53,7 +53,6 @@ python predict.py --input-dir <path to test images> --output-csv predictions.csv
 .
 ├── .gitignore               # Excludes datasets, virtual environments, and caches
 ├── requirements.txt         # Required third-party packages for Python 3.13
-├── req.txt                  # Compatibility package file
 ├── predict.py               # Autograder entry point (CLI: --input-dir, --output-csv)
 ├── train.py                 # Training script for feature extraction & model training
 ├── README.md                # Project documentation and team metadata

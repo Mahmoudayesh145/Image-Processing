@@ -43,3 +43,7 @@ generate_notebook.py
 
 # Legacy starter model files
 sub_model.joblib
+
+# Local standalone submission copy
+to submit/
+to\ submit/
