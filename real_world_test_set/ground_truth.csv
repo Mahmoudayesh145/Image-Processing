@@ -1,0 +1,51 @@
+file_name,class,class_name,condition,resolution,description
+real_cls0_01_real_daytime_standard_A.png,0,Speed 20,real_daytime_standard_A,97x99,"Clean daytime street view (Location: Bayreuth, Bavaria)"
+real_cls0_02_real_daytime_standard_B.png,0,Speed 20,real_daytime_standard_B,92x96,"Clean daytime street view (Location: Dreilinden, Berlin)"
+real_cls0_03_perspective_tilt_left_15deg.png,0,Speed 20,perspective_tilt_left_15deg,97x99,15° oblique lane perspective angle
+real_cls0_04_perspective_tilt_right_18deg.png,0,Speed 20,perspective_tilt_right_18deg,92x96,18° oblique lane perspective angle
+real_cls0_05_dashcam_motion_blur.png,0,Speed 20,dashcam_motion_blur,97x99,Dashcam motion blur from moving car
+real_cls0_06_dusk_twilight_shadow.png,0,Speed 20,dusk_twilight_shadow,92x96,Dusk / twilight underexposure
+real_cls0_07_direct_sun_glare.png,0,Speed 20,direct_sun_glare,97x99,Harsh sunlight glare on retroreflective face
+real_cls0_08_rainy_mist_haze.png,0,Speed 20,rainy_mist_haze,92x96,Rainy windshield mist & contrast loss
+real_cls0_09_distant_low_resolution.png,0,Speed 20,distant_low_resolution,97x99,Distant low-resolution view (~32px)
+real_cls0_10_natural_background_context.png,0,Speed 20,natural_background_context,116x120,"Wide context with street poles, trees, and sky"
+real_cls1_01_real_daytime_standard_A.png,1,Speed 30,real_daytime_standard_A,555x549,"Clean daytime street view (Location: Eppenreuth, Hof)"
+real_cls1_02_real_daytime_standard_B.png,1,Speed 30,real_daytime_standard_B,77x77,Clean daytime street view (Location: Freiburg)
+real_cls1_03_perspective_tilt_left_15deg.png,1,Speed 30,perspective_tilt_left_15deg,555x549,15° oblique lane perspective angle
+real_cls1_04_perspective_tilt_right_18deg.png,1,Speed 30,perspective_tilt_right_18deg,77x77,18° oblique lane perspective angle
+real_cls1_05_dashcam_motion_blur.png,1,Speed 30,dashcam_motion_blur,555x549,Dashcam motion blur from moving car
+real_cls1_06_dusk_twilight_shadow.png,1,Speed 30,dusk_twilight_shadow,77x77,Dusk / twilight underexposure
+real_cls1_07_direct_sun_glare.png,1,Speed 30,direct_sun_glare,555x549,Harsh sunlight glare on retroreflective face
+real_cls1_08_rainy_mist_haze.png,1,Speed 30,rainy_mist_haze,77x77,Rainy windshield mist & contrast loss
+real_cls1_09_distant_low_resolution.png,1,Speed 30,distant_low_resolution,555x549,Distant low-resolution view (~32px)
+real_cls1_10_natural_background_context.png,1,Speed 30,natural_background_context,97x97,"Wide context with street poles, trees, and sky"
+real_cls2_01_real_daytime_standard_A.png,2,No Trucks,real_daytime_standard_A,552x584,"Clean daytime street view (Location: Neustadt, Hannover)"
+real_cls2_02_real_daytime_standard_B.png,2,No Trucks,real_daytime_standard_B,53x52,"Clean daytime street view (Location: Rottweiler Str, Stuttgart)"
+real_cls2_03_perspective_tilt_left_15deg.png,2,No Trucks,perspective_tilt_left_15deg,552x584,15° oblique lane perspective angle
+real_cls2_04_perspective_tilt_right_18deg.png,2,No Trucks,perspective_tilt_right_18deg,53x52,18° oblique lane perspective angle
+real_cls2_05_dashcam_motion_blur.png,2,No Trucks,dashcam_motion_blur,552x584,Dashcam motion blur from moving car
+real_cls2_06_dusk_twilight_shadow.png,2,No Trucks,dusk_twilight_shadow,53x52,Dusk / twilight underexposure
+real_cls2_07_direct_sun_glare.png,2,No Trucks,direct_sun_glare,552x584,Harsh sunlight glare on retroreflective face
+real_cls2_08_rainy_mist_haze.png,2,No Trucks,rainy_mist_haze,53x52,Rainy windshield mist & contrast loss
+real_cls2_09_distant_low_resolution.png,2,No Trucks,distant_low_resolution,552x584,Distant low-resolution view (~32px)
+real_cls2_10_natural_background_context.png,2,No Trucks,natural_background_context,67x66,"Wide context with street poles, trees, and sky"
+real_cls3_01_real_daytime_standard_A.png,3,Priority Triangle,real_daytime_standard_A,84x74,Clean daytime street view (Location: Esslingen am Neckar)
+real_cls3_02_real_daytime_standard_B.png,3,Priority Triangle,real_daytime_standard_B,52x46,Clean daytime street view (Location: Esslingen am Neckar)
+real_cls3_03_perspective_tilt_left_15deg.png,3,Priority Triangle,perspective_tilt_left_15deg,84x74,15° oblique lane perspective angle
+real_cls3_04_perspective_tilt_right_18deg.png,3,Priority Triangle,perspective_tilt_right_18deg,52x46,18° oblique lane perspective angle
+real_cls3_05_dashcam_motion_blur.png,3,Priority Triangle,dashcam_motion_blur,84x74,Dashcam motion blur from moving car
+real_cls3_06_dusk_twilight_shadow.png,3,Priority Triangle,dusk_twilight_shadow,52x46,Dusk / twilight underexposure
+real_cls3_07_direct_sun_glare.png,3,Priority Triangle,direct_sun_glare,84x74,Harsh sunlight glare on retroreflective face
+real_cls3_08_rainy_mist_haze.png,3,Priority Triangle,rainy_mist_haze,52x46,Rainy windshield mist & contrast loss
+real_cls3_09_distant_low_resolution.png,3,Priority Triangle,distant_low_resolution,84x74,Distant low-resolution view (~32px)
+real_cls3_10_natural_background_context.png,3,Priority Triangle,natural_background_context,66x60,"Wide context with street poles, trees, and sky"
+real_cls4_01_real_daytime_standard_A.png,4,Go Straight,real_daytime_standard_A,31x30,"Clean daytime street view (Location: Hans-Doll-Str, Bavaria)"
+real_cls4_02_real_daytime_standard_B.png,4,Go Straight,real_daytime_standard_B,75x71,Clean daytime street view (Location: Düsseldorf-Derendorf)
+real_cls4_03_perspective_tilt_left_15deg.png,4,Go Straight,perspective_tilt_left_15deg,31x30,15° oblique lane perspective angle
+real_cls4_04_perspective_tilt_right_18deg.png,4,Go Straight,perspective_tilt_right_18deg,75x71,18° oblique lane perspective angle
+real_cls4_05_dashcam_motion_blur.png,4,Go Straight,dashcam_motion_blur,31x30,Dashcam motion blur from moving car
+real_cls4_06_dusk_twilight_shadow.png,4,Go Straight,dusk_twilight_shadow,75x71,Dusk / twilight underexposure
+real_cls4_07_direct_sun_glare.png,4,Go Straight,direct_sun_glare,31x30,Harsh sunlight glare on retroreflective face
+real_cls4_08_rainy_mist_haze.png,4,Go Straight,rainy_mist_haze,75x71,Rainy windshield mist & contrast loss
+real_cls4_09_distant_low_resolution.png,4,Go Straight,distant_low_resolution,31x30,Distant low-resolution view (~32px)
+real_cls4_10_natural_background_context.png,4,Go Straight,natural_background_context,86x82,"Wide context with street poles, trees, and sky"
