@@ -1,12 +1,15 @@
+# Virtual environments
+imageproject/
+.venv/
+venv/
+ENV/
+env/
+
 # Python environment & cache
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
-.venv/
-venv/
-ENV/
-env/
 .pytest_cache/
 .ipynb_checkpoints/
 
@@ -29,8 +32,14 @@ evaluation_harness/*.joblib
 evaluation_harness/cli_test_dir/
 evaluation_harness/cli_predictions.csv
 
+# Large zip archives not used by autograder
+ai_review.zip
+
 # Output test predictions (autograder generates this dynamically)
 predictions.csv
+
+# Build / Generation helper scripts
+generate_notebook.py
 
 # Legacy starter model files
 sub_model.joblib
