@@ -1,0 +1,59 @@
+=====================================================================
+1. Virtual Environments (CRITICAL: Never push .venv to GitHub)
+=====================================================================
+
+.venv/
+venv/
+env/
+ENV/
+
+=====================================================================
+2. Python Cache, Bytecode & Test Artifacts
+=====================================================================
+
+pycache/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+
+=====================================================================
+3. Datasets, EDA Outputs & Temporary CSVs
+=====================================================================
+
+Training Set/
+eda_output/
+*.npz
+*.csv
+
+=====================================================================
+4. Temporary / Unchosen Model Artifacts
+(CRITICAL: Keep model.zip tracked! Ignore only temporary .joblib/.pkl
+and backup zip experiments like model_80_20.zip)
+=====================================================================
+
+*.joblib
+*.pkl
+*.pickle
+model_cv.zip
+!model.zip
+
+=====================================================================
+5. IDE & Editor Settings
+=====================================================================
+
+.vscode/
+.idea/
+*.swp
+*.swo
+.ipynb_checkpoints/
+
+=====================================================================
+6. Operating System Metadata Files
+=====================================================================
+
+.DS_Store
+Thumbs.db
+desktop.ini
