@@ -115,3 +115,4 @@ When asked during your oral defense:
 
 - **"Why use a Dual-Specialist Ensemble?"**  
   *"Adverse road conditions and fine glyph discrimination have conflicting requirements. Training one branch on subtle affine shifts optimizes digit boundary sharpness, while training the second branch on physical weather perturbations ensures resilience to rain and occlusions. Class-weighted probability fusion unites the strengths of both without sacrificing either."*
+

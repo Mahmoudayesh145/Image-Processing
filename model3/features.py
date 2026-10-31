@@ -367,19 +367,32 @@ class Model3DualSpecialistPipeline(BaseEstimator, ClassifierMixin):
       w = [0.10, 1.00, 0.30, 0.30, 0.80]
       P_final(c) = w[c] * P_digit(c) + (1 - w[c]) * P_weather(c)
     """
-    def __init__(self, branch_digit=None, branch_weather=None, weights_digit=None):
-        self.branch_digit = branch_digit
-        self.branch_weather = branch_weather
+    def __init__(self, branch_digit=None, branch_weather=None, weights_digit=None, model1=None, model2=None):
+        self.branch_digit = branch_digit if branch_digit is not None else model1
+        self.branch_weather = branch_weather if branch_weather is not None else model2
+        self.model1 = self.branch_digit
+        self.model2 = self.branch_weather
         self.weights_digit = np.array([0.10, 1.00, 0.30, 0.30, 0.80], dtype=np.float32) if weights_digit is None else np.array(weights_digit, dtype=np.float32)
         self.classes_ = np.array([0, 1, 2, 3, 4])
+
+    def _get_digit_estimator(self):
+        return getattr(self, "branch_digit", None) or getattr(self, "model1", None)
+
+    def _get_weather_estimator(self):
+        return getattr(self, "branch_weather", None) or getattr(self, "model2", None)
 
     def fit(self, X, y=None):
         return self
 
     def predict_proba(self, X):
-        p_digit = self.branch_digit.predict_proba(X)
-        p_weather = self.branch_weather.predict_proba(X)
-        blended = self.weights_digit * p_digit + (1.0 - self.weights_digit) * p_weather
+        est_d = self._get_digit_estimator()
+        est_w = self._get_weather_estimator()
+        p_digit = est_d.predict_proba(X)
+        p_weather = est_w.predict_proba(X)
+        w = getattr(self, "weights_digit", None)
+        if w is None:
+            w = getattr(self, "weights_m1", np.array([0.10, 1.00, 0.30, 0.30, 0.80]))
+        blended = w * p_digit + (1.0 - w) * p_weather
         return blended / np.sum(blended, axis=1, keepdims=True)
 
     def predict(self, X):
