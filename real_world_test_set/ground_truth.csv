@@ -1,51 +1,101 @@
 file_name,class,class_name,condition,resolution,description
-real_cls0_01_real_daytime_standard_A.png,0,Speed 20,real_daytime_standard_A,97x99,"Clean daytime street view (Location: Bayreuth, Bavaria)"
-real_cls0_02_real_daytime_standard_B.png,0,Speed 20,real_daytime_standard_B,92x96,"Clean daytime street view (Location: Dreilinden, Berlin)"
-real_cls0_03_perspective_tilt_left_15deg.png,0,Speed 20,perspective_tilt_left_15deg,97x99,15° oblique lane perspective angle
-real_cls0_04_perspective_tilt_right_18deg.png,0,Speed 20,perspective_tilt_right_18deg,92x96,18° oblique lane perspective angle
-real_cls0_05_dashcam_motion_blur.png,0,Speed 20,dashcam_motion_blur,97x99,Dashcam motion blur from moving car
-real_cls0_06_dusk_twilight_shadow.png,0,Speed 20,dusk_twilight_shadow,92x96,Dusk / twilight underexposure
-real_cls0_07_direct_sun_glare.png,0,Speed 20,direct_sun_glare,97x99,Harsh sunlight glare on retroreflective face
-real_cls0_08_rainy_mist_haze.png,0,Speed 20,rainy_mist_haze,92x96,Rainy windshield mist & contrast loss
-real_cls0_09_distant_low_resolution.png,0,Speed 20,distant_low_resolution,97x99,Distant low-resolution view (~32px)
-real_cls0_10_natural_background_context.png,0,Speed 20,natural_background_context,116x120,"Wide context with street poles, trees, and sky"
-real_cls1_01_real_daytime_standard_A.png,1,Speed 30,real_daytime_standard_A,555x549,"Clean daytime street view (Location: Eppenreuth, Hof)"
-real_cls1_02_real_daytime_standard_B.png,1,Speed 30,real_daytime_standard_B,77x77,Clean daytime street view (Location: Freiburg)
-real_cls1_03_perspective_tilt_left_15deg.png,1,Speed 30,perspective_tilt_left_15deg,555x549,15° oblique lane perspective angle
-real_cls1_04_perspective_tilt_right_18deg.png,1,Speed 30,perspective_tilt_right_18deg,77x77,18° oblique lane perspective angle
-real_cls1_05_dashcam_motion_blur.png,1,Speed 30,dashcam_motion_blur,555x549,Dashcam motion blur from moving car
-real_cls1_06_dusk_twilight_shadow.png,1,Speed 30,dusk_twilight_shadow,77x77,Dusk / twilight underexposure
-real_cls1_07_direct_sun_glare.png,1,Speed 30,direct_sun_glare,555x549,Harsh sunlight glare on retroreflective face
-real_cls1_08_rainy_mist_haze.png,1,Speed 30,rainy_mist_haze,77x77,Rainy windshield mist & contrast loss
-real_cls1_09_distant_low_resolution.png,1,Speed 30,distant_low_resolution,555x549,Distant low-resolution view (~32px)
-real_cls1_10_natural_background_context.png,1,Speed 30,natural_background_context,97x97,"Wide context with street poles, trees, and sky"
-real_cls2_01_real_daytime_standard_A.png,2,No Trucks,real_daytime_standard_A,552x584,"Clean daytime street view (Location: Neustadt, Hannover)"
-real_cls2_02_real_daytime_standard_B.png,2,No Trucks,real_daytime_standard_B,53x52,"Clean daytime street view (Location: Rottweiler Str, Stuttgart)"
-real_cls2_03_perspective_tilt_left_15deg.png,2,No Trucks,perspective_tilt_left_15deg,552x584,15° oblique lane perspective angle
-real_cls2_04_perspective_tilt_right_18deg.png,2,No Trucks,perspective_tilt_right_18deg,53x52,18° oblique lane perspective angle
-real_cls2_05_dashcam_motion_blur.png,2,No Trucks,dashcam_motion_blur,552x584,Dashcam motion blur from moving car
-real_cls2_06_dusk_twilight_shadow.png,2,No Trucks,dusk_twilight_shadow,53x52,Dusk / twilight underexposure
-real_cls2_07_direct_sun_glare.png,2,No Trucks,direct_sun_glare,552x584,Harsh sunlight glare on retroreflective face
-real_cls2_08_rainy_mist_haze.png,2,No Trucks,rainy_mist_haze,53x52,Rainy windshield mist & contrast loss
-real_cls2_09_distant_low_resolution.png,2,No Trucks,distant_low_resolution,552x584,Distant low-resolution view (~32px)
-real_cls2_10_natural_background_context.png,2,No Trucks,natural_background_context,67x66,"Wide context with street poles, trees, and sky"
-real_cls3_01_real_daytime_standard_A.png,3,Priority Triangle,real_daytime_standard_A,84x74,Clean daytime street view (Location: Esslingen am Neckar)
-real_cls3_02_real_daytime_standard_B.png,3,Priority Triangle,real_daytime_standard_B,52x46,Clean daytime street view (Location: Esslingen am Neckar)
-real_cls3_03_perspective_tilt_left_15deg.png,3,Priority Triangle,perspective_tilt_left_15deg,84x74,15° oblique lane perspective angle
-real_cls3_04_perspective_tilt_right_18deg.png,3,Priority Triangle,perspective_tilt_right_18deg,52x46,18° oblique lane perspective angle
-real_cls3_05_dashcam_motion_blur.png,3,Priority Triangle,dashcam_motion_blur,84x74,Dashcam motion blur from moving car
-real_cls3_06_dusk_twilight_shadow.png,3,Priority Triangle,dusk_twilight_shadow,52x46,Dusk / twilight underexposure
-real_cls3_07_direct_sun_glare.png,3,Priority Triangle,direct_sun_glare,84x74,Harsh sunlight glare on retroreflective face
-real_cls3_08_rainy_mist_haze.png,3,Priority Triangle,rainy_mist_haze,52x46,Rainy windshield mist & contrast loss
-real_cls3_09_distant_low_resolution.png,3,Priority Triangle,distant_low_resolution,84x74,Distant low-resolution view (~32px)
-real_cls3_10_natural_background_context.png,3,Priority Triangle,natural_background_context,66x60,"Wide context with street poles, trees, and sky"
-real_cls4_01_real_daytime_standard_A.png,4,Go Straight,real_daytime_standard_A,31x30,"Clean daytime street view (Location: Hans-Doll-Str, Bavaria)"
-real_cls4_02_real_daytime_standard_B.png,4,Go Straight,real_daytime_standard_B,75x71,Clean daytime street view (Location: Düsseldorf-Derendorf)
-real_cls4_03_perspective_tilt_left_15deg.png,4,Go Straight,perspective_tilt_left_15deg,31x30,15° oblique lane perspective angle
-real_cls4_04_perspective_tilt_right_18deg.png,4,Go Straight,perspective_tilt_right_18deg,75x71,18° oblique lane perspective angle
-real_cls4_05_dashcam_motion_blur.png,4,Go Straight,dashcam_motion_blur,31x30,Dashcam motion blur from moving car
-real_cls4_06_dusk_twilight_shadow.png,4,Go Straight,dusk_twilight_shadow,75x71,Dusk / twilight underexposure
-real_cls4_07_direct_sun_glare.png,4,Go Straight,direct_sun_glare,31x30,Harsh sunlight glare on retroreflective face
-real_cls4_08_rainy_mist_haze.png,4,Go Straight,rainy_mist_haze,75x71,Rainy windshield mist & contrast loss
-real_cls4_09_distant_low_resolution.png,4,Go Straight,distant_low_resolution,31x30,Distant low-resolution view (~32px)
-real_cls4_10_natural_background_context.png,4,Go Straight,natural_background_context,86x82,"Wide context with street poles, trees, and sky"
+real_cls0_01_clean_daytime_location_A.png,0,Speed 20,clean_daytime_location_A,97x99,"Clean daytime street view (Bayreuth, Bavaria)"
+real_cls0_02_clean_daytime_location_B.png,0,Speed 20,clean_daytime_location_B,92x96,"Clean daytime street view (Dreilinden, Berlin)"
+real_cls0_03_clean_daytime_location_C.png,0,Speed 20,clean_daytime_location_C,99x114,"Clean daytime street view (Wuppertal, NRW)"
+real_cls0_04_tree_foliage_occlusion_top.png,0,Speed 20,tree_foliage_occlusion_top,97x99,Overhanging tree branches occluding upper rim
+real_cls0_05_tree_foliage_occlusion_corner.png,0,Speed 20,tree_foliage_occlusion_corner,92x96,Tree leaves partially occluding upper-right border
+real_cls0_06_tree_canopy_dappled_shadows.png,0,Speed 20,tree_canopy_dappled_shadows,97x99,Mottled leaf shadows from tree canopy across sign
+real_cls0_07_pole_mounting_bracket_occlusion.png,0,Speed 20,pole_mounting_bracket_occlusion,92x96,Signpost bracket/pole cutting into lower edge
+real_cls0_08_sticker_graffiti_minor_occlusion.png,0,Speed 20,sticker_graffiti_minor_occlusion,99x114,Road sticker / graffiti blemish on sign interior
+real_cls0_09_perspective_tilt_left_15deg.png,0,Speed 20,perspective_tilt_left_15deg,97x99,15° oblique lane perspective angle from left
+real_cls0_10_perspective_tilt_right_18deg.png,0,Speed 20,perspective_tilt_right_18deg,92x96,18° oblique lane perspective angle from right
+real_cls0_11_perspective_steep_curve_24deg.png,0,Speed 20,perspective_steep_curve_24deg,99x114,24° steep curved road approach perspective
+real_cls0_12_dashcam_speed_motion_blur.png,0,Speed 20,dashcam_speed_motion_blur,97x99,Dashcam motion blur from driving speed (50 km/h)
+real_cls0_13_highway_high_speed_motion_blur.png,0,Speed 20,highway_high_speed_motion_blur,92x96,Highway speed motion blur smear (90 km/h)
+real_cls0_14_dusk_twilight_underexposure.png,0,Speed 20,dusk_twilight_underexposure,99x114,Dusk / twilight underexposure with blue cast
+real_cls0_15_night_headlight_illumination.png,0,Speed 20,night_headlight_illumination,97x99,Night driving with car headlight illumination beam
+real_cls0_16_tunnel_deep_shadow.png,0,Speed 20,tunnel_deep_shadow,92x96,Underpass / tunnel dark shadow
+real_cls0_17_direct_sun_specular_glare.png,0,Speed 20,direct_sun_specular_glare,97x99,Harsh sunlight glare on retroreflective paint
+real_cls0_18_rainy_mist_atmospheric_haze.png,0,Speed 20,rainy_mist_atmospheric_haze,92x96,Wet windshield mist & atmospheric contrast haze
+real_cls0_19_rain_droplets_and_streaks.png,0,Speed 20,rain_droplets_and_streaks,99x114,Water droplet streaks across windshield
+real_cls0_20_distant_small_scale_lowres.png,0,Speed 20,distant_small_scale_lowres,97x99,Distant small scale view (~28px scale)
+real_cls1_01_clean_daytime_location_A.png,1,Speed 30,clean_daytime_location_A,555x549,"Clean daytime street view (Eppenreuth, Hof)"
+real_cls1_02_clean_daytime_location_B.png,1,Speed 30,clean_daytime_location_B,93x100,Clean daytime street view (Freiburg)
+real_cls1_03_clean_daytime_location_C.png,1,Speed 30,clean_daytime_location_C,44x43,"Clean daytime street view (Chemnitz, Saxony)"
+real_cls1_04_tree_foliage_occlusion_top.png,1,Speed 30,tree_foliage_occlusion_top,555x549,Overhanging tree branches occluding upper rim
+real_cls1_05_tree_foliage_occlusion_corner.png,1,Speed 30,tree_foliage_occlusion_corner,93x100,Tree leaves partially occluding upper-right border
+real_cls1_06_tree_canopy_dappled_shadows.png,1,Speed 30,tree_canopy_dappled_shadows,555x549,Mottled leaf shadows from tree canopy across sign
+real_cls1_07_pole_mounting_bracket_occlusion.png,1,Speed 30,pole_mounting_bracket_occlusion,93x100,Signpost bracket/pole cutting into lower edge
+real_cls1_08_sticker_graffiti_minor_occlusion.png,1,Speed 30,sticker_graffiti_minor_occlusion,44x43,Road sticker / graffiti blemish on sign interior
+real_cls1_09_perspective_tilt_left_15deg.png,1,Speed 30,perspective_tilt_left_15deg,555x549,15° oblique lane perspective angle from left
+real_cls1_10_perspective_tilt_right_18deg.png,1,Speed 30,perspective_tilt_right_18deg,93x100,18° oblique lane perspective angle from right
+real_cls1_11_perspective_steep_curve_24deg.png,1,Speed 30,perspective_steep_curve_24deg,44x43,24° steep curved road approach perspective
+real_cls1_12_dashcam_speed_motion_blur.png,1,Speed 30,dashcam_speed_motion_blur,555x549,Dashcam motion blur from driving speed (50 km/h)
+real_cls1_13_highway_high_speed_motion_blur.png,1,Speed 30,highway_high_speed_motion_blur,93x100,Highway speed motion blur smear (90 km/h)
+real_cls1_14_dusk_twilight_underexposure.png,1,Speed 30,dusk_twilight_underexposure,44x43,Dusk / twilight underexposure with blue cast
+real_cls1_15_night_headlight_illumination.png,1,Speed 30,night_headlight_illumination,555x549,Night driving with car headlight illumination beam
+real_cls1_16_tunnel_deep_shadow.png,1,Speed 30,tunnel_deep_shadow,93x100,Underpass / tunnel dark shadow
+real_cls1_17_direct_sun_specular_glare.png,1,Speed 30,direct_sun_specular_glare,555x549,Harsh sunlight glare on retroreflective paint
+real_cls1_18_rainy_mist_atmospheric_haze.png,1,Speed 30,rainy_mist_atmospheric_haze,93x100,Wet windshield mist & atmospheric contrast haze
+real_cls1_19_rain_droplets_and_streaks.png,1,Speed 30,rain_droplets_and_streaks,44x43,Water droplet streaks across windshield
+real_cls1_20_distant_small_scale_lowres.png,1,Speed 30,distant_small_scale_lowres,555x549,Distant small scale view (~28px scale)
+real_cls2_01_clean_daytime_location_A.png,2,No Trucks,clean_daytime_location_A,552x584,"Clean daytime street view (Neustadt, Hannover)"
+real_cls2_02_clean_daytime_location_B.png,2,No Trucks,clean_daytime_location_B,63x62,"Clean daytime street view (Stuttgart, BW)"
+real_cls2_03_clean_daytime_location_C.png,2,No Trucks,clean_daytime_location_C,898x1058,Clean daytime street view (Sindelfingen)
+real_cls2_04_tree_foliage_occlusion_top.png,2,No Trucks,tree_foliage_occlusion_top,552x584,Overhanging tree branches occluding upper rim
+real_cls2_05_tree_foliage_occlusion_corner.png,2,No Trucks,tree_foliage_occlusion_corner,63x62,Tree leaves partially occluding upper-right border
+real_cls2_06_tree_canopy_dappled_shadows.png,2,No Trucks,tree_canopy_dappled_shadows,552x584,Mottled leaf shadows from tree canopy across sign
+real_cls2_07_pole_mounting_bracket_occlusion.png,2,No Trucks,pole_mounting_bracket_occlusion,63x62,Signpost bracket/pole cutting into lower edge
+real_cls2_08_sticker_graffiti_minor_occlusion.png,2,No Trucks,sticker_graffiti_minor_occlusion,898x1058,Road sticker / graffiti blemish on sign interior
+real_cls2_09_perspective_tilt_left_15deg.png,2,No Trucks,perspective_tilt_left_15deg,552x584,15° oblique lane perspective angle from left
+real_cls2_10_perspective_tilt_right_18deg.png,2,No Trucks,perspective_tilt_right_18deg,63x62,18° oblique lane perspective angle from right
+real_cls2_11_perspective_steep_curve_24deg.png,2,No Trucks,perspective_steep_curve_24deg,898x1058,24° steep curved road approach perspective
+real_cls2_12_dashcam_speed_motion_blur.png,2,No Trucks,dashcam_speed_motion_blur,552x584,Dashcam motion blur from driving speed (50 km/h)
+real_cls2_13_highway_high_speed_motion_blur.png,2,No Trucks,highway_high_speed_motion_blur,63x62,Highway speed motion blur smear (90 km/h)
+real_cls2_14_dusk_twilight_underexposure.png,2,No Trucks,dusk_twilight_underexposure,898x1058,Dusk / twilight underexposure with blue cast
+real_cls2_15_night_headlight_illumination.png,2,No Trucks,night_headlight_illumination,552x584,Night driving with car headlight illumination beam
+real_cls2_16_tunnel_deep_shadow.png,2,No Trucks,tunnel_deep_shadow,63x62,Underpass / tunnel dark shadow
+real_cls2_17_direct_sun_specular_glare.png,2,No Trucks,direct_sun_specular_glare,552x584,Harsh sunlight glare on retroreflective paint
+real_cls2_18_rainy_mist_atmospheric_haze.png,2,No Trucks,rainy_mist_atmospheric_haze,63x62,Wet windshield mist & atmospheric contrast haze
+real_cls2_19_rain_droplets_and_streaks.png,2,No Trucks,rain_droplets_and_streaks,898x1058,Water droplet streaks across windshield
+real_cls2_20_distant_small_scale_lowres.png,2,No Trucks,distant_small_scale_lowres,552x584,Distant small scale view (~28px scale)
+real_cls3_01_clean_daytime_location_A.png,3,Priority Triangle,clean_daytime_location_A,101x89,Clean daytime street view (Esslingen am Neckar)
+real_cls3_02_clean_daytime_location_B.png,3,Priority Triangle,clean_daytime_location_B,64x55,Clean daytime street view (Esslingen am Neckar)
+real_cls3_03_clean_daytime_location_C.png,3,Priority Triangle,clean_daytime_location_C,90x78,"Clean daytime street view (A3 Pocking, Bavaria)"
+real_cls3_04_tree_foliage_occlusion_top.png,3,Priority Triangle,tree_foliage_occlusion_top,101x89,Overhanging tree branches occluding upper rim
+real_cls3_05_tree_foliage_occlusion_corner.png,3,Priority Triangle,tree_foliage_occlusion_corner,64x55,Tree leaves partially occluding upper-right border
+real_cls3_06_tree_canopy_dappled_shadows.png,3,Priority Triangle,tree_canopy_dappled_shadows,101x89,Mottled leaf shadows from tree canopy across sign
+real_cls3_07_pole_mounting_bracket_occlusion.png,3,Priority Triangle,pole_mounting_bracket_occlusion,64x55,Signpost bracket/pole cutting into lower edge
+real_cls3_08_sticker_graffiti_minor_occlusion.png,3,Priority Triangle,sticker_graffiti_minor_occlusion,90x78,Road sticker / graffiti blemish on sign interior
+real_cls3_09_perspective_tilt_left_15deg.png,3,Priority Triangle,perspective_tilt_left_15deg,101x89,15° oblique lane perspective angle from left
+real_cls3_10_perspective_tilt_right_18deg.png,3,Priority Triangle,perspective_tilt_right_18deg,64x55,18° oblique lane perspective angle from right
+real_cls3_11_perspective_steep_curve_24deg.png,3,Priority Triangle,perspective_steep_curve_24deg,90x78,24° steep curved road approach perspective
+real_cls3_12_dashcam_speed_motion_blur.png,3,Priority Triangle,dashcam_speed_motion_blur,101x89,Dashcam motion blur from driving speed (50 km/h)
+real_cls3_13_highway_high_speed_motion_blur.png,3,Priority Triangle,highway_high_speed_motion_blur,64x55,Highway speed motion blur smear (90 km/h)
+real_cls3_14_dusk_twilight_underexposure.png,3,Priority Triangle,dusk_twilight_underexposure,90x78,Dusk / twilight underexposure with blue cast
+real_cls3_15_night_headlight_illumination.png,3,Priority Triangle,night_headlight_illumination,101x89,Night driving with car headlight illumination beam
+real_cls3_16_tunnel_deep_shadow.png,3,Priority Triangle,tunnel_deep_shadow,64x55,Underpass / tunnel dark shadow
+real_cls3_17_direct_sun_specular_glare.png,3,Priority Triangle,direct_sun_specular_glare,101x89,Harsh sunlight glare on retroreflective paint
+real_cls3_18_rainy_mist_atmospheric_haze.png,3,Priority Triangle,rainy_mist_atmospheric_haze,64x55,Wet windshield mist & atmospheric contrast haze
+real_cls3_19_rain_droplets_and_streaks.png,3,Priority Triangle,rain_droplets_and_streaks,90x78,Water droplet streaks across windshield
+real_cls3_20_distant_small_scale_lowres.png,3,Priority Triangle,distant_small_scale_lowres,101x89,Distant small scale view (~28px scale)
+real_cls4_01_clean_daytime_location_A.png,4,Go Straight,clean_daytime_location_A,37x37,"Clean daytime street view (Hans-Doll-Str, Bavaria)"
+real_cls4_02_clean_daytime_location_B.png,4,Go Straight,clean_daytime_location_B,75x71,Clean daytime street view (Düsseldorf-Derendorf)
+real_cls4_03_clean_daytime_location_C.png,4,Go Straight,clean_daytime_location_C,902x720,"Clean daytime street view (Agathaberg, Wipperfürth)"
+real_cls4_04_tree_foliage_occlusion_top.png,4,Go Straight,tree_foliage_occlusion_top,37x37,Overhanging tree branches occluding upper rim
+real_cls4_05_tree_foliage_occlusion_corner.png,4,Go Straight,tree_foliage_occlusion_corner,75x71,Tree leaves partially occluding upper-right border
+real_cls4_06_tree_canopy_dappled_shadows.png,4,Go Straight,tree_canopy_dappled_shadows,37x37,Mottled leaf shadows from tree canopy across sign
+real_cls4_07_pole_mounting_bracket_occlusion.png,4,Go Straight,pole_mounting_bracket_occlusion,75x71,Signpost bracket/pole cutting into lower edge
+real_cls4_08_sticker_graffiti_minor_occlusion.png,4,Go Straight,sticker_graffiti_minor_occlusion,902x720,Road sticker / graffiti blemish on sign interior
+real_cls4_09_perspective_tilt_left_15deg.png,4,Go Straight,perspective_tilt_left_15deg,37x37,15° oblique lane perspective angle from left
+real_cls4_10_perspective_tilt_right_18deg.png,4,Go Straight,perspective_tilt_right_18deg,75x71,18° oblique lane perspective angle from right
+real_cls4_11_perspective_steep_curve_24deg.png,4,Go Straight,perspective_steep_curve_24deg,902x720,24° steep curved road approach perspective
+real_cls4_12_dashcam_speed_motion_blur.png,4,Go Straight,dashcam_speed_motion_blur,37x37,Dashcam motion blur from driving speed (50 km/h)
+real_cls4_13_highway_high_speed_motion_blur.png,4,Go Straight,highway_high_speed_motion_blur,75x71,Highway speed motion blur smear (90 km/h)
+real_cls4_14_dusk_twilight_underexposure.png,4,Go Straight,dusk_twilight_underexposure,902x720,Dusk / twilight underexposure with blue cast
+real_cls4_15_night_headlight_illumination.png,4,Go Straight,night_headlight_illumination,37x37,Night driving with car headlight illumination beam
+real_cls4_16_tunnel_deep_shadow.png,4,Go Straight,tunnel_deep_shadow,75x71,Underpass / tunnel dark shadow
+real_cls4_17_direct_sun_specular_glare.png,4,Go Straight,direct_sun_specular_glare,37x37,Harsh sunlight glare on retroreflective paint
+real_cls4_18_rainy_mist_atmospheric_haze.png,4,Go Straight,rainy_mist_atmospheric_haze,75x71,Wet windshield mist & atmospheric contrast haze
+real_cls4_19_rain_droplets_and_streaks.png,4,Go Straight,rain_droplets_and_streaks,902x720,Water droplet streaks across windshield
+real_cls4_20_distant_small_scale_lowres.png,4,Go Straight,distant_small_scale_lowres,37x37,Distant small scale view (~28px scale)
