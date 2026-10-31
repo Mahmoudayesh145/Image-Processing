@@ -69,7 +69,7 @@ We experimented with two distinct training strategies to ensure robustness and m
 | **Weighted F1-Score (Grader)** | $98.52\% \pm 0.27\%$ | **$98.99\%$** |
 | **Macro F1-Score** | $97.66\%$ | **$97.97\%$** |
 | **Class 1 $\rightarrow$ Class 2 Errors**| $29 / 2,220$ ($1.31\%$) | **$0 / 444$ ($0.00\%$)** |
-| **Archive Size (`model.zip`)** | $16.80\text{ MB}$ | **$13.20\text{ MB}$** |
+| **Archive Size (`model.zip`)** | $41.19\text{ MB}$ | **$13.20\text{ MB}$** |
 
 *The production model successfully eliminates the major confusion bottleneck between Speed Limit 30 and No Heavy Trucks while remaining well under typical repository size limits.*
 
