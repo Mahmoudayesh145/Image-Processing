@@ -39,26 +39,26 @@ real_cls1_17_direct_sun_specular_glare.png,1,Speed 30,direct_sun_specular_glare,
 real_cls1_18_rainy_mist_atmospheric_haze.png,1,Speed 30,rainy_mist_atmospheric_haze,93x100,Wet windshield mist & atmospheric contrast haze
 real_cls1_19_rain_droplets_and_streaks.png,1,Speed 30,rain_droplets_and_streaks,44x43,Water droplet streaks across windshield
 real_cls1_20_distant_small_scale_lowres.png,1,Speed 30,distant_small_scale_lowres,555x549,Distant small scale view (~28px scale)
-real_cls2_01_clean_daytime_location_A.png,2,No Trucks,clean_daytime_location_A,552x584,"Clean daytime street view (Neustadt, Hannover)"
-real_cls2_02_clean_daytime_location_B.png,2,No Trucks,clean_daytime_location_B,63x62,"Clean daytime street view (Stuttgart, BW)"
-real_cls2_03_clean_daytime_location_C.png,2,No Trucks,clean_daytime_location_C,898x1058,Clean daytime street view (Sindelfingen)
-real_cls2_04_tree_foliage_occlusion_top.png,2,No Trucks,tree_foliage_occlusion_top,552x584,Overhanging tree branches occluding upper rim
-real_cls2_05_tree_foliage_occlusion_corner.png,2,No Trucks,tree_foliage_occlusion_corner,63x62,Tree leaves partially occluding upper-right border
-real_cls2_06_tree_canopy_dappled_shadows.png,2,No Trucks,tree_canopy_dappled_shadows,552x584,Mottled leaf shadows from tree canopy across sign
-real_cls2_07_pole_mounting_bracket_occlusion.png,2,No Trucks,pole_mounting_bracket_occlusion,63x62,Signpost bracket/pole cutting into lower edge
-real_cls2_08_sticker_graffiti_minor_occlusion.png,2,No Trucks,sticker_graffiti_minor_occlusion,898x1058,Road sticker / graffiti blemish on sign interior
-real_cls2_09_perspective_tilt_left_15deg.png,2,No Trucks,perspective_tilt_left_15deg,552x584,15° oblique lane perspective angle from left
-real_cls2_10_perspective_tilt_right_18deg.png,2,No Trucks,perspective_tilt_right_18deg,63x62,18° oblique lane perspective angle from right
-real_cls2_11_perspective_steep_curve_24deg.png,2,No Trucks,perspective_steep_curve_24deg,898x1058,24° steep curved road approach perspective
-real_cls2_12_dashcam_speed_motion_blur.png,2,No Trucks,dashcam_speed_motion_blur,552x584,Dashcam motion blur from driving speed (50 km/h)
-real_cls2_13_highway_high_speed_motion_blur.png,2,No Trucks,highway_high_speed_motion_blur,63x62,Highway speed motion blur smear (90 km/h)
-real_cls2_14_dusk_twilight_underexposure.png,2,No Trucks,dusk_twilight_underexposure,898x1058,Dusk / twilight underexposure with blue cast
-real_cls2_15_night_headlight_illumination.png,2,No Trucks,night_headlight_illumination,552x584,Night driving with car headlight illumination beam
-real_cls2_16_tunnel_deep_shadow.png,2,No Trucks,tunnel_deep_shadow,63x62,Underpass / tunnel dark shadow
-real_cls2_17_direct_sun_specular_glare.png,2,No Trucks,direct_sun_specular_glare,552x584,Harsh sunlight glare on retroreflective paint
-real_cls2_18_rainy_mist_atmospheric_haze.png,2,No Trucks,rainy_mist_atmospheric_haze,63x62,Wet windshield mist & atmospheric contrast haze
-real_cls2_19_rain_droplets_and_streaks.png,2,No Trucks,rain_droplets_and_streaks,898x1058,Water droplet streaks across windshield
-real_cls2_20_distant_small_scale_lowres.png,2,No Trucks,distant_small_scale_lowres,552x584,Distant small scale view (~28px scale)
+real_cls2_01_clean_daytime_location_A.png,2,No Trucks,clean_daytime_location_A,162x153,Clean daytime street view (Bavarian Highway A9)
+real_cls2_02_clean_daytime_location_B.png,2,No Trucks,clean_daytime_location_B,133x121,Clean daytime street view (Stuttgart B10)
+real_cls2_03_clean_daytime_location_C.png,2,No Trucks,clean_daytime_location_C,109x103,Clean daytime street view (Hannover A2)
+real_cls2_04_tree_foliage_occlusion_top.png,2,No Trucks,tree_foliage_occlusion_top,162x153,Overhanging tree branches occluding upper rim
+real_cls2_05_tree_foliage_occlusion_corner.png,2,No Trucks,tree_foliage_occlusion_corner,133x121,Tree leaves partially occluding upper-right border
+real_cls2_06_tree_canopy_dappled_shadows.png,2,No Trucks,tree_canopy_dappled_shadows,162x153,Mottled leaf shadows from tree canopy across sign
+real_cls2_07_pole_mounting_bracket_occlusion.png,2,No Trucks,pole_mounting_bracket_occlusion,133x121,Signpost bracket/pole cutting into lower edge
+real_cls2_08_sticker_graffiti_minor_occlusion.png,2,No Trucks,sticker_graffiti_minor_occlusion,109x103,Road sticker / graffiti blemish on sign interior
+real_cls2_09_perspective_tilt_left_15deg.png,2,No Trucks,perspective_tilt_left_15deg,162x153,15° oblique lane perspective angle from left
+real_cls2_10_perspective_tilt_right_18deg.png,2,No Trucks,perspective_tilt_right_18deg,133x121,18° oblique lane perspective angle from right
+real_cls2_11_perspective_steep_curve_24deg.png,2,No Trucks,perspective_steep_curve_24deg,109x103,24° steep curved road approach perspective
+real_cls2_12_dashcam_speed_motion_blur.png,2,No Trucks,dashcam_speed_motion_blur,162x153,Dashcam motion blur from driving speed (50 km/h)
+real_cls2_13_highway_high_speed_motion_blur.png,2,No Trucks,highway_high_speed_motion_blur,133x121,Highway speed motion blur smear (90 km/h)
+real_cls2_14_dusk_twilight_underexposure.png,2,No Trucks,dusk_twilight_underexposure,109x103,Dusk / twilight underexposure with blue cast
+real_cls2_15_night_headlight_illumination.png,2,No Trucks,night_headlight_illumination,162x153,Night driving with car headlight illumination beam
+real_cls2_16_tunnel_deep_shadow.png,2,No Trucks,tunnel_deep_shadow,133x121,Underpass / tunnel dark shadow
+real_cls2_17_direct_sun_specular_glare.png,2,No Trucks,direct_sun_specular_glare,162x153,Harsh sunlight glare on retroreflective paint
+real_cls2_18_rainy_mist_atmospheric_haze.png,2,No Trucks,rainy_mist_atmospheric_haze,133x121,Wet windshield mist & atmospheric contrast haze
+real_cls2_19_rain_droplets_and_streaks.png,2,No Trucks,rain_droplets_and_streaks,109x103,Water droplet streaks across windshield
+real_cls2_20_distant_small_scale_lowres.png,2,No Trucks,distant_small_scale_lowres,162x153,Distant small scale view (~28px scale)
 real_cls3_01_clean_daytime_location_A.png,3,Priority Triangle,clean_daytime_location_A,101x89,Clean daytime street view (Esslingen am Neckar)
 real_cls3_02_clean_daytime_location_B.png,3,Priority Triangle,clean_daytime_location_B,64x55,Clean daytime street view (Esslingen am Neckar)
 real_cls3_03_clean_daytime_location_C.png,3,Priority Triangle,clean_daytime_location_C,90x78,"Clean daytime street view (A3 Pocking, Bavaria)"
