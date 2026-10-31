@@ -26,7 +26,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from model3.augment_dataset import AUG_CACHE_FILE, build_and_cache_augmented_dataset
 from model3.cache_dataset import extract_and_cache_dataset, load_cached_dataset
-from model3.features import GroupScaleTransformerM3
+from model3.features import GroupScaleTransformer
 
 CLASS_NAMES = {
     0: "Speed 20",
@@ -55,7 +55,7 @@ def get_track_group_ids(filenames: List[str]) -> np.ndarray:
 def build_model3_pipeline() -> Pipeline:
     return Pipeline([
         ("scaler", StandardScaler()),
-        ("group_scaler", GroupScaleTransformerM3()),
+        ("group_scaler", GroupScaleTransformer()),
         ("clf", VotingClassifier(
             estimators=[
                 ("rbf", SVC(C=10.0, kernel="rbf", gamma="scale", class_weight="balanced", probability=True, random_state=42)),
