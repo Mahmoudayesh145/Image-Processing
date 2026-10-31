@@ -62,7 +62,7 @@ def build_model3_pipeline() -> Pipeline:
                 ("lr", LogisticRegression(C=5.0, class_weight="balanced", max_iter=1000, random_state=42))
             ],
             voting="soft",
-            weights=[1, 1]
+            weights=[2, 1]
         ))
     ])
 

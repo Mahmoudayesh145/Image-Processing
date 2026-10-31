@@ -1,7 +1,7 @@
 """
 model3/predict.py
 ================================================================================
-Model 3 Standalone Prediction Pipeline (2,292 Dimensions).
+Model 3 Standalone Prediction Pipeline: Unified Hybrid Synthesis (2,262 Dimensions).
 """
 
 import argparse
@@ -16,7 +16,19 @@ PROJECT_ROOT = SCRIPT_DIR.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from model3.features import extract_features_model3
+# Module aliasing for unpickling safety across legacy model names
+import model3
+import model3.features
+import model1
+import model1.features
+sys.modules["model3"] = model3
+sys.modules["model3.features"] = model3.features
+sys.modules["model1"] = model1
+sys.modules["model1.features"] = model1.features
+sys.modules["student_10groups"] = model1
+sys.modules["student_10groups.features"] = model1.features
+
+from model3.features import extract_features_model3, Model3HybridEnsemble
 from model3.preprocessing import load_image, preprocess_image
 
 MODEL_PATH = SCRIPT_DIR / "model3.joblib"
@@ -35,7 +47,7 @@ def load_model():
 def extract_image_features(image_path: pathlib.Path) -> np.ndarray:
     img = load_image(str(image_path))
     if img is None:
-        return np.zeros((1, 2292), dtype=np.float32)
+        return np.zeros((1, 2262), dtype=np.float32)
     pre = preprocess_image(img)
     feat = extract_features_model3(pre)
     return feat.reshape(1, -1)
@@ -58,25 +70,29 @@ def main():
 
     input_dir = pathlib.Path(args.input_dir)
     output_csv = pathlib.Path(args.output_csv)
-    output_csv.parent.mkdir(parents=True, exist_ok=True)
+
+    if not input_dir.is_dir():
+        print(f"Error: Input directory {input_dir} not found.")
+        sys.exit(1)
 
     model = load_model()
-    files = sorted([p for p in input_dir.iterdir() if p.is_file() and p.name.lower().endswith(".png")],
-                   key=lambda p: p.name)
+    image_files = sorted(list(input_dir.glob("*.png")) + list(input_dir.glob("*.jpg")))
+    print(f"Found {len(image_files)} test images in {input_dir}.")
 
-    print(f"Predicting {len(files)} images with Model 3...")
-    with open(output_csv, "w", newline="", encoding="utf-8") as f:
-        f.write("file_name,class\n")
-        for p in files:
-            try:
-                feats = extract_image_features(p)
-                pred = int(model.predict(feats)[0])
-            except Exception:
-                pred = 1
-            f.write(f"{p.name},{pred}\n")
-    print(f"Predictions saved to {output_csv}")
+    results = []
+    for img_path in image_files:
+        feats = extract_image_features(img_path)
+        pred = int(model.predict(feats)[0])
+        results.append((img_path.name, pred))
+
+    output_csv.parent.mkdir(parents=True, exist_ok=True)
+    with open(output_csv, "w", encoding="utf-8") as f:
+        f.write("filename,prediction\n")
+        for fn, p in results:
+            f.write(f"{fn},{p}\n")
+
+    print(f"Saved {len(results)} predictions to {output_csv}.")
 
 
 if __name__ == "__main__":
     main()
-
