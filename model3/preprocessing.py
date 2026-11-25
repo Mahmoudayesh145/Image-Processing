@@ -1,15 +1,14 @@
 """
 model3/preprocessing.py
 ================================================================================
-Advanced Classical Preprocessing Pipeline for Model 3.
-All professional techniques from Model 2 plus optimized buffers for:
+Advanced Classical Preprocessing Pipeline for Model 3 (Pure OpenCV + NumPy).
+Core Steps:
   1. Safe image loading (Unicode / Arabic paths).
-  2. Aspect-preserving symmetric letterbox padding.
-  3. High-resolution 96x96 working canvas.
-  4. CLAHE contrast equalization on LAB L-channel.
-  5. Bilateral edge-preserving smoothing.
-  6. High-pass unsharp masking for digit sharpness.
-  7. Multi-scale inner ROI extraction (32x32 & 64x64 buffers in BGR, Gray, V-channel).
+  2. Surgical non-sign occlusion suppression & Telea inpainting (only activates on real
+     foliage/magenta-graffiti clusters inside the central ROI so clean digits are never blurred).
+  3. Aspect-preserving symmetric letterbox padding + 96x96 LAB CLAHE + bilateral/unsharp buffers.
+  4. Color-balanced gray-world illumination normalization + [p2, p98] percentile contrast stretch
+     + adaptive gamma + quality-gated CLAHE for normalized luminance buffers (64x64 & inner 32x32).
 """
 
 import pathlib
@@ -46,16 +45,13 @@ def localize_sign(image_bgr: np.ndarray) -> Optional[Tuple[int, int, int, int]]:
     h, w = image_bgr.shape[:2]
     hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
 
-    # Red hue wraps around 0 and 180 in OpenCV HSV
     red1 = cv2.inRange(hsv, np.array([0, 50, 40]), np.array([10, 255, 255]))
     red2 = cv2.inRange(hsv, np.array([165, 50, 40]), np.array([180, 255, 255]))
     mask_red = cv2.bitwise_or(red1, red2)
 
-    # Blue hue for mandatory signs (Class 4: Go Straight)
     mask_blue = cv2.inRange(hsv, np.array([100, 50, 40]), np.array([135, 255, 255]))
     combined_mask = cv2.bitwise_or(mask_red, mask_blue)
 
-    # Morphological close to bridge dashed sign borders
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
     closed = cv2.morphologyEx(combined_mask, cv2.MORPH_CLOSE, kernel, iterations=2)
 
@@ -75,6 +71,71 @@ def localize_sign(image_bgr: np.ndarray) -> Optional[Tuple[int, int, int, int]]:
                 best_box = (x, y, bw, bh)
 
     return best_box
+
+
+# ==============================================================================
+# 2.5. SURGICAL NON-SIGN OCCLUSION SUPPRESSION & INPAINTING (TELEA CV)
+# ==============================================================================
+def clean_occlusions(image_bgr: np.ndarray) -> np.ndarray:
+    """
+    Surgically suppresses invasive non-sign occlusions (green/cyan foliage, magenta graffiti)
+    using OpenCV Fast Marching Inpainting (Telea algorithm).
+    Requires >= 2.5% contiguous occlusion within the central ROI so clean signs remain crisp.
+    """
+    if image_bgr is None or image_bgr.size == 0:
+        return image_bgr
+    h, w = image_bgr.shape[:2]
+    hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
+
+    inv1 = cv2.inRange(hsv, np.array([34, 58, 28]), np.array([92, 255, 255]))
+    inv2 = cv2.inRange(hsv, np.array([135, 52, 28]), np.array([166, 255, 255]))
+    bad = cv2.bitwise_or(inv1, inv2)
+
+    cy0, cy1 = int(h * 0.11), max(int(h * 0.89), 1)
+    cx0, cx1 = int(w * 0.11), max(int(w * 0.89), 1)
+    roi_bad = np.zeros_like(bad)
+    roi_bad[cy0:cy1, cx0:cx1] = bad[cy0:cy1, cx0:cx1]
+
+    k3 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    clean_bad = cv2.morphologyEx(roi_bad, cv2.MORPH_OPEN, k3) if min(h, w) >= 24 else roi_bad
+    roi_area = max(float((cy1 - cy0) * (cx1 - cx0)), 1.0)
+    frac = np.count_nonzero(clean_bad) / roi_area
+
+    if frac >= 0.025:
+        mask = cv2.dilate(bad if frac > 0.05 else clean_bad, k3, iterations=1)
+        return cv2.inpaint(image_bgr, mask, 3, cv2.INPAINT_TELEA)
+    return image_bgr
+
+
+# ==============================================================================
+# 2.6. GRAY-WORLD COLOR BALANCE (LIGHTING CAST CORRECTION)
+# ==============================================================================
+def color_balance_gray_world(
+    image_bgr: np.ndarray,
+    s_max: int = 65,
+    v_min: int = 40,
+    alpha: float = 0.5,
+) -> np.ndarray:
+    """Corrects heavy blue/yellow dusk or sodium lighting casts using achromatic neutral pixels."""
+    hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
+    s_mask = (hsv[:, :, 1] <= s_max) & (hsv[:, :, 2] >= v_min)
+    if np.count_nonzero(s_mask) >= 20:
+        b_m = float(np.mean(image_bgr[:, :, 0][s_mask]))
+        g_m = float(np.mean(image_bgr[:, :, 1][s_mask]))
+        r_m = float(np.mean(image_bgr[:, :, 2][s_mask]))
+        gt = (b_m + g_m + r_m) / 3.0
+        if gt >= 10.0:
+            max_dev = max(abs(b_m - gt), abs(g_m - gt), abs(r_m - gt)) / gt
+            if max_dev >= 0.10:
+                gb = float(np.clip(1.0 + alpha * ((gt / max(b_m, 1.0)) - 1.0), 0.7, 1.4))
+                gg = float(np.clip(1.0 + alpha * ((gt / max(g_m, 1.0)) - 1.0), 0.7, 1.4))
+                gr = float(np.clip(1.0 + alpha * ((gt / max(r_m, 1.0)) - 1.0), 0.7, 1.4))
+                bal = image_bgr.astype(np.float32)
+                bal[:, :, 0] *= gb
+                bal[:, :, 1] *= gg
+                bal[:, :, 2] *= gr
+                return np.clip(bal, 0, 255).astype(np.uint8)
+    return image_bgr
 
 
 # ==============================================================================
@@ -141,10 +202,9 @@ def apply_unsharp_mask(image_gray: np.ndarray, amount: float = 0.5) -> np.ndarra
 def extract_inner_roi(image: np.ndarray, crop_ratio: float = 0.60, size: int = 32) -> np.ndarray:
     """
     Crops the central 60% of the image where digits and pictograms live.
-    Uses cv2.INTER_AREA interpolation for clean, anti-aliased downsampling.
     """
     h, w = image.shape[:2]
-    crop_h, crop_w = int(h * crop_ratio), int(w * crop_ratio)
+    crop_h, crop_w = max(1, int(h * crop_ratio)), max(1, int(w * crop_ratio))
     y0 = (h - crop_h) // 2
     x0 = (w - crop_w) // 2
 
@@ -157,7 +217,9 @@ def extract_inner_roi(image: np.ndarray, crop_ratio: float = 0.60, size: int = 3
 # ==============================================================================
 def preprocess_image(image_bgr: np.ndarray, use_localization: bool = False) -> Dict[str, np.ndarray]:
     """
-    Full preprocessing pipeline producing standardized buffers for Model 3.
+    Full preprocessing pipeline producing dual complementary representations for Model 3:
+      1. View A: Aspect-preserving 96x96 -> 48x48/32x32 CLAHE buffers
+      2. View B/C: Color-balanced 64x64 + [p2, p98] percentile-stretched Adaptive-Gamma Luminance
     """
     if image_bgr is None or image_bgr.size == 0:
         raise ValueError("Input image is empty or invalid.")
@@ -166,43 +228,74 @@ def preprocess_image(image_bgr: np.ndarray, use_localization: bool = False) -> D
     elif image_bgr.ndim == 3 and image_bgr.shape[2] == 4:
         image_bgr = cv2.cvtColor(image_bgr, cv2.COLOR_BGRA2BGR)
 
-    current_bgr = image_bgr
+    current_bgr = clean_occlusions(image_bgr)
     if use_localization:
         box = localize_sign(current_bgr)
         if box is not None:
             x, y, bw, bh = box
             current_bgr = current_bgr[y:y + bh, x:x + bw]
 
-    # Aspect-preserving letterbox padding to square
+    h_o, w_o = current_bgr.shape[:2]
+
+    # --- View A: Aspect-preserving letterbox buffers ---
     img_sq = pad_to_square(current_bgr)
-
-    # 96x96 high-resolution working canvas
     work_bgr = cv2.resize(img_sq, (96, 96), interpolation=cv2.INTER_AREA)
-
-    # LAB CLAHE contrast normalization
     work_enhanced = apply_clahe(work_bgr, clip_limit=2.0)
 
-    # Bilateral smoothing
     work_gray_raw = cv2.cvtColor(work_enhanced, cv2.COLOR_BGR2GRAY)
     work_gray_smooth = apply_bilateral_filter(work_gray_raw)
-
-    # Unsharp masking for character stroke sharpness
     work_gray_final = apply_unsharp_mask(work_gray_smooth, amount=0.5)
 
-    # Standard global 48x48 representations
     bgr_48 = cv2.resize(work_enhanced, (48, 48), interpolation=cv2.INTER_AREA)
     gray_48 = cv2.resize(work_gray_final, (48, 48), interpolation=cv2.INTER_AREA)
     hsv_48 = cv2.cvtColor(bgr_48, cv2.COLOR_BGR2HSV)
 
-    # Inner symbol crops
     inner_gray_32 = extract_inner_roi(work_gray_final, crop_ratio=0.60, size=32)
     inner_bgr_32 = extract_inner_roi(work_enhanced, crop_ratio=0.60, size=32)
 
-    # High-resolution 64x64 crops on V-channel and Gray
     v_channel_96 = np.max(work_enhanced, axis=2).astype(np.uint8)
     inner_v_64 = extract_inner_roi(v_channel_96, crop_ratio=0.60, size=64)
     inner_gray_64 = extract_inner_roi(work_gray_final, crop_ratio=0.60, size=64)
     inner_bgr_64 = extract_inner_roi(work_enhanced, crop_ratio=0.60, size=64)
+
+    # --- View B & C: Color-Balanced Adaptive Contrast Luminance ---
+    hsv_o = cv2.cvtColor(current_bgr, cv2.COLOR_BGR2HSV)
+    gray_o = cv2.cvtColor(current_bgr, cv2.COLOR_BGR2GRAY)
+    p5, p95 = np.percentile(gray_o, [5, 95])
+    contrast_spread = float(p95 - p5)
+    lap_var = float(cv2.Laplacian(gray_o, cv2.CV_64F).var())
+    raw_quality = np.array([
+        float(np.mean(hsv_o[:, :, 2])) / 255.0,
+        float(np.mean(hsv_o[:, :, 1])) / 255.0,
+        contrast_spread / 255.0,
+        float(np.log(max(lap_var, 1e-4))) / 10.0,
+        float(np.log(max(min(h_o, w_o), 1))) / 6.0,
+    ], dtype=np.float32)
+
+    bal_bgr = color_balance_gray_world(current_bgr)
+    interp = cv2.INTER_AREA if (h_o >= 64 and w_o >= 64) else cv2.INTER_LINEAR
+    res64 = cv2.resize(bal_bgr, (64, 64), interpolation=interp)
+    lab_64 = cv2.cvtColor(res64, cv2.COLOR_BGR2LAB)
+    hsv_64 = cv2.cvtColor(res64, cv2.COLOR_BGR2HSV)
+
+    lum = lab_64[:, :, 0].astype(np.float32)
+    p2, p98 = np.percentile(lum, [2, 98])
+    if p98 > p2:
+        lum = np.clip((lum - p2) * (255.0 / (p98 - p2)), 0, 255)
+    cur_m = float(np.mean(lum))
+    if abs(cur_m - 128.0) > 40.0 and 5.0 < cur_m < 250.0:
+        gamma = float(np.clip(np.log(0.45) / np.log(cur_m / 255.0), 0.5, 2.0))
+        lum = np.clip(255.0 * np.power(lum / 255.0, gamma), 0, 255)
+    norm_lum_64 = lum.astype(np.uint8)
+    if contrast_spread < 110.0:
+        norm_lum_64 = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(4, 4)).apply(norm_lum_64)
+
+    margin = int(64 * 0.20)
+    norm_inner_lum_32 = cv2.resize(
+        norm_lum_64[margin:64 - margin, margin:64 - margin],
+        (32, 32),
+        interpolation=cv2.INTER_AREA,
+    )
 
     return {
         "bgr": bgr_48,
@@ -217,5 +310,9 @@ def preprocess_image(image_bgr: np.ndarray, use_localization: bool = False) -> D
         "inner_roi_bgr": inner_bgr_32,
         "inner_roi_v_hr": inner_v_64,
         "inner_roi_gray_hr": inner_gray_64,
+        "norm_lum_64": norm_lum_64,
+        "norm_inner_lum_32": norm_inner_lum_32,
+        "lab_64": lab_64,
+        "hsv_64": hsv_64,
+        "raw_quality": raw_quality,
     }
-

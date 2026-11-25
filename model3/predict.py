@@ -1,7 +1,7 @@
 """
 model3/predict.py
 ================================================================================
-Model 3 Standalone Prediction Pipeline: Dual-Specialist Ensemble (2,262 Dimensions).
+Model 3 Standalone Prediction Pipeline: Pure-OpenCV 3-Branch Ensemble (6,267 Dims).
 Completely self-contained: Zero imports from model1 or model2.
 
 Autograder Contract (Section 5.3):
@@ -31,7 +31,7 @@ import model3.features
 sys.modules["model3"] = model3
 sys.modules["model3.features"] = model3.features
 
-from model3.features import extract_features_10groups, GroupScaleTransformer, Model3DualSpecialistPipeline
+from model3.features import TOTAL_DIM, extract_features_10groups, GroupScaleTransformer, Model3DualSpecialistPipeline
 from model3.preprocessing import load_image, preprocess_image
 
 MODEL_PATH = SCRIPT_DIR / "model3.joblib"
@@ -50,10 +50,10 @@ def load_model():
 
 
 def extract_image_features(image_path: pathlib.Path) -> np.ndarray:
-    """Loads and extracts the canonical 2,262-dimensional feature vector."""
+    """Loads and extracts the canonical 6,267-dimensional feature vector."""
     img = load_image(str(image_path))
     if img is None:
-        return np.zeros((1, 2262), dtype=np.float32)
+        return np.zeros((1, TOTAL_DIM), dtype=np.float32)
     pre = preprocess_image(img)
     feat = extract_features_10groups(pre)
     return feat.reshape(1, -1)

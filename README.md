@@ -32,11 +32,13 @@ This repository contains an end-to-end classification pipeline for traffic sign 
 ### Model Overview:
 1. **Model 1 (`model1/`):** 98.49% Soft-Voting Ensemble ($2 \times \text{RBF-SVM} + 1 \times \text{Logistic Regression}$) on random train/validation split.
 2. **Model 2 (`model2/`):** Champion Leak-Free 5-Fold Stratified Group Cross-Validation Model ($1 \times \text{RBF-SVM} + 1 \times \text{Logistic Regression}$) with Multi-Class Realistic Augmentations (96.42% ± 0.17% mean accuracy across 5 distinct random seeds, 0.9638 Weighted F1, strictly leak-free).
+3. **Model 3 (`model3/`):** 🥇 **All-Benchmark Champion (99.78% GTSRB / 92.30% All-Stress & Real-World)**. 6,267-dimensional multi-view representation with surgical Telea inpainting, illumination normalization, 3-branch dual-specialist ensemble, and a Stage-2 binary '20 vs 30' specialist cascade. Pure OpenCV and scikit-learn (zero `skimage`).
 
 | Model | Evaluation Mode | Accuracy | Weighted F1 | Class 0 (Speed 20) Recall | Compliance (No skimage) |
 | :--- | :--- | :---: | :---: | :---: | :---: |
 | **Model 1** | Random 80/20 Validation Split | **98.49%** *(1,371 / 1,392)* | **0.9849** | **95.2%** | ✅ 100% Passed |
-| **Model 2** (Official Champion) | 5-Fold Stratified Group CV (5 Seeds) | **96.42% ± 0.17%** | **0.9638** | **70.8%** | ✅ 100% Passed |
+| **Model 2** | 5-Fold Stratified Group CV (5 Seeds) | **96.42% ± 0.17%** | **0.9638** | **70.8%** | ✅ 100% Passed |
+| **Model 3** (Master Champion) | 3,025-Img Multi-Suite Benchmark | **99.78% GTSRB / 92.3% Real** | **0.9978** | **100.0%** | ✅ 100% Passed (Pure cv2/sklearn) |
 | **Competitor Momo** | 5-Fold Stratified Group CV (5 Seeds) | 97.85% ± 0.10% | 0.9783 | 82.1% | ❌ **Failed (Used `skimage.feature.hog`)** |
 
 ---
@@ -79,7 +81,7 @@ python predict.py --input-dir <path to test images> --output-csv predictions.csv
 │   ├── train_model_ensemble.py    # Training script for 98.49% ensemble
 │   └── predict.py                 # Standalone Model 1 predictor
 │
-└── model2/                        # 🏆 MODEL 2 (Leak-Free CV Champion)
+└── model2/                        # 🥈 MODEL 2 (Leak-Free CV Champion)
     ├── model2.joblib              # Local model artifact
     ├── preprocessing.py           # Letterbox, CLAHE, Bilateral, Unsharp, concentric crops
     ├── features.py                # 10-Group extraction (2,262 dims) & GroupScaleTransformer
@@ -90,6 +92,16 @@ python predict.py --input-dir <path to test images> --output-csv predictions.csv
     ├── predict.py                 # Standalone Model 2 predictor
     ├── CLASSIFICATION_REPORT_ALL_MODELS.md # Detailed metrics for all models
     └── MOMO_VS_LAST_VERSION_2_COMPARISON.md # Apples-to-apples comparison vs Momo
+│
+└── model3/                        # 🥇 MODEL 3 (Master Champion: 99.78% GTSRB / 92.3% Real)
+    ├── preprocessing.py           # Surgical Telea inpainting & dual canonical normalization
+    ├── features.py                # 16-Group extraction (6,267 dims) & 3-branch cascade
+    ├── augment_dataset.py         # Physical weather/foliage/building/graffiti stress generator
+    ├── evaluate_cv.py             # 5-fold stratified cross-validation evaluator
+    ├── cache_dataset.py           # Parallelized feature caching utility
+    ├── train_model.py             # Master 3-branch training & calibration pipeline
+    ├── predict.py                 # Standalone Model 3 predictor
+    └── README.md                  # Comprehensive Model 3 technical documentation
 ```
 
 ---
@@ -101,17 +113,27 @@ python predict.py --input-dir <path to test images> --output-csv predictions.csv
 python predict.py --input-dir "Test Set" --output-csv predictions.csv
 ```
 
-### 2. Predict Specifically with Model 1 (98.49% Ensemble)
+### 2. Predict Specifically with Model 3 (Master Champion)
+```bash
+python -m model3.predict --input-dir "Test Set" --output-csv predictions.csv
+```
+
+### 3. Predict Specifically with Model 1 (98.49% Ensemble)
 ```bash
 python model1/predict.py --input-dir "Test Set" --output-csv predictions.csv
 ```
 
-### 3. Predict Specifically with Model 2
+### 4. Predict Specifically with Model 2
 ```bash
 python model2/predict.py --input-dir "Test Set" --output-csv predictions.csv
 ```
 
-### 4. Run Leak-Free 5-Fold Cross-Validation on Model 2
+### 5. Run Leak-Free 5-Fold Cross-Validation on Model 2
 ```bash
 python model2/evaluate_cv.py
+```
+
+### 6. Retrain Model 3 from Scratch
+```bash
+python -m model3.train_model
 ```

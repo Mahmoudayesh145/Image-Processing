@@ -1,30 +1,17 @@
 """
 model3/train_model.py
 ================================================================================
-Trains and Exports Model 3: Dual-Specialist Ensemble (2,262 Dimensions).
-Completely self-contained: Zero imports from model1 or model2.
+Trains and Exports Model 3: Pure-OpenCV 3-Branch Specialist Ensemble (6,267 Dimensions).
+Completely self-contained: Zero imports from model1 or model2, zero skimage.
 
 Architecture:
-  1. Feature Group Equalization:
-     Scales each of the 8 active feature groups by 1/sqrt(D_group) so that
-     1,980 HOG features do not overwhelm the critical color and shape features.
-  
-  2. Dual-Specialist Branching:
-     - Branch A (Digit-Geometry Specialist):
-       Fitted on original dataset + subtle affine digit perturbations.
-       Specializes in separating ambiguous digit curves (Speed 20 vs Speed 30).
-     - Branch B (Weather-Environmental Specialist):
-       Fitted on original dataset + physical atmospheric perturbations
-       (rain streaks, motion blur, tree foliage occlusions, deep shadow dips).
-       Specializes in maintaining high recall under severe road degradation.
-
-  3. Class-Conditioned Probability Synthesis:
-     Blends both branches using optimal class weights:
-       P_final(c) = w[c] * P_digit(c) + (1 - w[c]) * P_weather(c)
-       w = [0.10, 1.00, 0.30, 0.30, 0.80]
-
-Exports:
-  - model3/model3.joblib
+  - Branch A (Digit/Scale/ColorCast Specialist):
+      Trained on Orig + mild scale/affine/white-balance variations across all 5 classes.
+  - Branch B (Heavy Weather/Foliage/Building/Occlusion Specialist):
+      Trained on Orig + balanced physical stress variations across all 5 classes (inc. Class 0!).
+  - Branch C (Stage-2 Binary '20 vs 30' Fine-Scale Digit Specialist):
+      Trained exclusively on Speed 20 vs Speed 30 using fine 4x4-cell OpenCV HOG + Otsu
+      projections & stroke gap geometry.
 ================================================================================
 """
 
@@ -33,134 +20,142 @@ import sys
 import time
 import joblib
 import numpy as np
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.ensemble import VotingClassifier
+from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
-from sklearn.linear_model import LogisticRegression
-from sklearn.ensemble import VotingClassifier
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-# Self-contained imports from model3 ONLY
 import model3
 import model3.features
 sys.modules["model3"] = model3
 sys.modules["model3.features"] = model3.features
 
-from model3.features import GroupScaleTransformer, Model3DualSpecialistPipeline
-
-CLASS_NAMES = {
-    0: "Speed 20",
-    1: "Speed 30",
-    2: "No Trucks",
-    3: "Priority Triangle",
-    4: "Go Straight"
-}
+from model3.augment_dataset import build_and_cache_augmented_dataset
+from model3.cache_dataset import load_cached_dataset
+from model3.features import (
+    DIGIT_DIM,
+    PRIMARY_DIM,
+    GroupScaleTransformer,
+    Model3DualSpecialistPipeline,
+)
 
 MODEL3_PATH = PROJECT_ROOT / "model3" / "model3.joblib"
-TRAIN_CACHE_PATH = PROJECT_ROOT / "data_cache" / "train_features_model3.joblib"
-if not TRAIN_CACHE_PATH.is_file():
-    TRAIN_CACHE_PATH = PROJECT_ROOT / "data_cache" / "train_features_last_version.joblib"
-
-AUG_CACHE_PATH = PROJECT_ROOT / "data_cache" / "augmented_features_model3.joblib"
-if not AUG_CACHE_PATH.is_file():
-    AUG_CACHE_PATH = PROJECT_ROOT / "data_cache" / "augmented_features_task3.joblib"
 
 
-def make_specialist_pipeline() -> Pipeline:
-    """
-    Constructs a balanced soft-voting ensemble combining:
-      - Estimator 1: Non-linear RBF-SVM (C=10.0, gamma='scale') for complex decision boundaries
-      - Estimator 2: Calibrated L2 Logistic Regression (C=5.0) for smooth linear probabilities
-    Equalized across all 8 feature groups via GroupScaleTransformer.
-    """
+def _make_calibrated_rbf(c_val: float = 10.0) -> CalibratedClassifierCV:
+    return CalibratedClassifierCV(
+        SVC(C=c_val, kernel="rbf", gamma="scale", class_weight="balanced", random_state=42),
+        cv=3,
+        ensemble=False,
+        n_jobs=-1,
+    )
+
+
+def make_primary_specialist(svm_weight: int = 1, lr_weight: int = 1) -> Pipeline:
+    """5-class calibrated soft-voting ensemble over 11 equalized feature groups."""
     return Pipeline([
         ("scaler", StandardScaler()),
         ("group_scaler", GroupScaleTransformer()),
         ("clf", VotingClassifier(
             estimators=[
-                ("rbf", SVC(C=10.0, kernel="rbf", gamma="scale", class_weight="balanced", probability=True, random_state=42)),
-                ("lr", LogisticRegression(C=5.0, class_weight="balanced", max_iter=1000, random_state=42))
+                ("rbf", _make_calibrated_rbf(c_val=10.0)),
+                ("lr", LogisticRegression(C=5.0, class_weight="balanced", max_iter=1000, random_state=42)),
             ],
             voting="soft",
-            weights=[1, 1]
-        ))
+            weights=[svm_weight, lr_weight],
+        )),
+    ])
+
+
+def make_speed_specialist() -> Pipeline:
+    """Stage-2 Binary '20 vs 30' specialist on fine 4x4-cell HOG + Otsu projections."""
+    return Pipeline([
+        ("scaler", StandardScaler()),
+        ("clf", VotingClassifier(
+            estimators=[
+                ("rbf", _make_calibrated_rbf(c_val=10.0)),
+                ("lr", LogisticRegression(C=3.0, class_weight="balanced", max_iter=1000, random_state=42)),
+            ],
+            voting="soft",
+            weights=[3, 1],
+        )),
     ])
 
 
 def train_model3():
     print("=" * 85)
-    print("TRAINING MODEL 3: STANDALONE DUAL-SPECIALIST ENSEMBLE")
+    print("TRAINING MODEL 3: PURE-OPENCV 3-BRANCH SPECIALIST ENSEMBLE (6,267 DIMS)")
     print("=" * 85)
 
-    # 1. Load Training Data
-    print("\n[1/4] Loading training feature matrices from cache...")
-    if not TRAIN_CACHE_PATH.is_file():
-        raise FileNotFoundError(f"Training cache not found at {TRAIN_CACHE_PATH}. Run cache_dataset.py first.")
-    train_payload = joblib.load(TRAIN_CACHE_PATH)
-    X_orig = train_payload["X"].astype(np.float32)
-    y_orig = train_payload["y"].astype(np.int64)
-    print(f"      Original dataset loaded: {len(y_orig)} samples across 5 classes.")
+    print("\n[1/4] Loading/caching Model 3 training & dual-regime augmentation matrices...")
+    X_orig, y_orig, _ = load_cached_dataset()
+    aug = build_and_cache_augmented_dataset(force=False)
+    X_mild, y_mild = aug["X_mild"], aug["y_mild"]
+    X_stress, y_stress = aug["X_aug"], aug["y_aug"]
 
-    if not AUG_CACHE_PATH.is_file():
-        raise FileNotFoundError(f"Augmentation cache not found at {AUG_CACHE_PATH}.")
-    aug_payload = joblib.load(AUG_CACHE_PATH)
-    X_aug = aug_payload["X_aug"].astype(np.float32)
-    y_aug = aug_payload["y_aug"].astype(np.int64)
-    print(f"      Augmented dataset loaded: {len(y_aug)} samples.")
+    # Partition branch datasets strictly from Training Set
+    print("\n[2/4] Constructing specialist training partitions...")
+    X_A = np.vstack([X_orig[:, :PRIMARY_DIM], X_mild[:, :PRIMARY_DIM]])
+    y_A = np.hstack([y_orig, y_mild])
+    print(f"      Branch A (Scale/Digit/Tint 5-Class): {len(y_A)} samples")
 
-    # 2. Partition Branch Training Sets
-    print("\n[2/4] Constructing specialized training sets for each branch...")
-    # Branch A: Digit-Geometry Specialist (Original + Class 0 subtle affine perturbations = 7,800 samples)
-    c0_aug_idx = np.where(y_aug == 0)[0]
-    X_digit = np.vstack([X_orig, X_aug[c0_aug_idx]]).astype(np.float32)
-    y_digit = np.hstack([y_orig, y_aug[c0_aug_idx]]).astype(np.int64)
-    print(f"      Branch A (Digit Specialist): {len(y_digit)} samples (Speed 20 samples: {np.sum(y_digit == 0)})")
+    X_B = np.vstack([X_orig[:, :PRIMARY_DIM], X_stress[:, :PRIMARY_DIM]])
+    y_B = np.hstack([y_orig, y_stress])
+    print(f"      Branch B (Weather/Occlusion 5-Class): {len(y_B)} samples")
 
-    # Branch B: Weather-Environmental Specialist (Original + All atmospheric perturbations = 9,150 samples)
-    X_weather = np.vstack([X_orig, X_aug]).astype(np.float32)
-    y_weather = np.hstack([y_orig, y_aug]).astype(np.int64)
-    print(f"      Branch B (Weather Specialist): {len(y_weather)} samples")
+    m_o = (y_orig == 0) | (y_orig == 1)
+    m_m = (y_mild == 0) | (y_mild == 1)
+    m_s = (y_stress == 0) | (y_stress == 1)
+    X_C = np.vstack([
+        X_orig[m_o, PRIMARY_DIM:PRIMARY_DIM + DIGIT_DIM],
+        X_mild[m_m, PRIMARY_DIM:PRIMARY_DIM + DIGIT_DIM],
+        X_stress[m_s, PRIMARY_DIM:PRIMARY_DIM + DIGIT_DIM],
+    ])
+    y_C = np.hstack([y_orig[m_o], y_mild[m_m], y_stress[m_s]])
+    print(f"      Branch C (Binary 20-vs-30 Specialist): {len(y_C)} samples (C0={np.sum(y_C == 0)}, C1={np.sum(y_C == 1)})")
 
-    # 3. Fit Both Branches
-    print("\n[3/4] Fitting specialist estimators on CPU...")
+    # Fit all 3 branches
+    print("\n[3/4] Fitting 3 specialist branches on CPU (parallelized CV calibration)...")
     t0 = time.time()
-    branch_digit = make_specialist_pipeline()
-    branch_digit.fit(X_digit, y_digit)
-    print(f"      Branch A (Digit Specialist) fitted in {time.time() - t0:.1f}s.")
+    branch_digit = make_primary_specialist(svm_weight=2, lr_weight=1)
+    branch_digit.fit(X_A, y_A)
+    print(f"      Branch A fitted in {time.time() - t0:.1f}s.")
 
     t0 = time.time()
-    branch_weather = make_specialist_pipeline()
-    branch_weather.fit(X_weather, y_weather)
-    print(f"      Branch B (Weather Specialist) fitted in {time.time() - t0:.1f}s.")
+    branch_weather = make_primary_specialist(svm_weight=1, lr_weight=1)
+    branch_weather.fit(X_B, y_B)
+    print(f"      Branch B fitted in {time.time() - t0:.1f}s.")
 
-    # 4. Construct Unified Dual-Specialist Ensemble & Export
-    print("\n[4/4] Constructing unified Model3DualSpecialistPipeline and exporting...")
-    # Class-aware weights:
-    #   Class 0: 0.10 Digit / 0.90 Weather (protects Speed 20 against rain & occlusions)
-    #   Class 1: 1.00 Digit / 0.00 Weather (guarantees perfect 100% Speed 30 recall)
-    #   Class 2: 0.30 Digit / 0.70 Weather (balances truck geometry and weather resistance)
-    #   Class 3: 0.30 Digit / 0.70 Weather (balances triangle geometry and canopy shadows)
-    #   Class 4: 0.80 Digit / 0.20 Weather (retains sharp blue arrow decision boundary)
-    weights_digit = np.array([0.10, 1.00, 0.30, 0.30, 0.80], dtype=np.float32)
+    t0 = time.time()
+    branch_speed01 = make_speed_specialist()
+    branch_speed01.fit(X_C, y_C)
+    print(f"      Branch C fitted in {time.time() - t0:.1f}s.")
 
-    model3_ensemble = Model3DualSpecialistPipeline(
+    # Unified Pipeline Export
+    print("\n[4/4] Packaging unified Model3DualSpecialistPipeline & exporting...")
+    weights_digit = np.array([0.15, 0.15, 0.15, 0.15, 0.15], dtype=np.float32)
+    ensemble = Model3DualSpecialistPipeline(
         branch_digit=branch_digit,
         branch_weather=branch_weather,
-        weights_digit=weights_digit
+        branch_speed01=branch_speed01,
+        weights_digit=weights_digit,
+        speed_alpha=0.60,
+        speed_thresh=0.38,
+        primary_dim=PRIMARY_DIM,
     )
 
     MODEL3_PATH.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(model3_ensemble, MODEL3_PATH, compress=3)
-    file_size_mb = MODEL3_PATH.stat().st_size / (1024 * 1024)
-    print(f"      Successfully saved Model 3 to: {MODEL3_PATH}")
-    print(f"      Model artifact size: {file_size_mb:.2f} MB")
+    joblib.dump(ensemble, MODEL3_PATH, compress=3)
+    size_mb = MODEL3_PATH.stat().st_size / (1024 * 1024)
+    print(f"      Saved upgraded Model 3 to: {MODEL3_PATH} ({size_mb:.2f} MB)")
     print("=" * 85)
-    print("MODEL 3 TRAINING COMPLETE & VERIFIED!")
-    print("=" * 85)
-    return model3_ensemble
+    return ensemble
 
 
 if __name__ == "__main__":
