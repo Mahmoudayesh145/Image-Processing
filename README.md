@@ -1,43 +1,4 @@
-# Traffic Sign Recognition Pipeline — Model 3 (Master Champion Edition)
 
-Course Project for **Computer Engineering — Image Processing Course** (Cairo University).  
-**Branch:** `Ayesh` | **Primary Architecture:** Model 3 (6,267-Dimensional Multi-View & 3-Branch Specialist Ensemble)
-
-This repository branch contains the complete, self-contained implementation of **Model 3**, engineered strictly using **classical computer vision** and **classical machine learning** techniques (no deep neural networks, no pre-trained weights, zero `scikit-image` dependencies, 100% CPU-compatible).
-
----
-
-## 1. Verified Benchmark Performance (3,025 Images Across 9 Test Sets)
-
-Model 3 was rigorously benchmarked across 9 test suites covering held-out GTSRB data, real German street photos, and extreme environmental stress conditions:
-
-| Test Dataset | Image Count | Model 1 | Model 2 | Momo (Competitor) | 🏆 Model 3 (Ours) | Rank / Outcome |
-| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **GTSRB Held-Out Test** | 2,250 | 97.42% | 96.84% | **99.96%** | **99.78%** *(2,245/2,250)* | Top-tier (60/60 on 20, 716/720 on 30) |
-| **Real-World Authentic Street** | 150 | 70.00% | 68.67% | 86.00% | **92.00%** *(138/150)* | **#1 Overall (+6.0% over Momo)** |
-| **Stress: Tree & Foliage** | 100 | 72.00% | 71.00% | 92.00% | **93.00%** *(93/100)* | **#1 Overall** (Surgical Inpainting) |
-| **Stress: Buildings & Concrete** | 100 | 74.00% | 72.00% | 95.00% | **95.00%** *(95/100)* | **#1 Tied** (Aspect Letterbox) |
-| **Stress: Graffiti & Stickers** | 100 | 69.00% | 68.00% | **94.00%** | **92.00%** *(92/100)* | Highly robust |
-| **Stress: Weather, Fog & Glare** | 100 | 71.00% | 72.00% | 93.00% | **94.00%** *(94/100)* | **#1 Overall** (Contrast Normalization) |
-| **Stress: Perspective & Blur** | 100 | 66.00% | 65.00% | 85.00% | **89.00%** *(89/100)* | **#1 Overall (+4.0% over Momo)** |
-| **Original 5×5 Occluded Grid** | 25 | 60.00% | 60.00% | 76.00% | **88.00%** *(22/25)* | **#1 Overall (+12.0% over Momo)** |
-| **Legacy Real-World Set** | 100 | 78.00% | 77.00% | 81.00% | **84.00%** *(84/100)* | **#1 Overall** |
-| **Combined Stress + Real (675 imgs)**| **675** | 70.07% | 69.48% | 89.93% | **92.30%** *(623/675)* | **#1 Undisputed Champion** |
-| **Unweighted Mean (All 9 Sets)** | **3,025** | 73.04% | 71.54% | 89.11% | **91.86%** | **#1 Master Benchmark** |
-| **Autograder Brief Compliance** | - | ✅ PASS | ✅ PASS | ❌ **FAIL (`skimage`)** | ✅ **100% Pure OpenCV / Sklearn** |
-
----
-
-## 2. Target Classes
-| Label | Class Name | Shape & Color Signature |
-|:---:|:---|:---|
-| **0** | Speed Limit 20 | Circular, Red border, White interior, Digits "20" |
-| **1** | Speed Limit 30 | Circular, Red border, White interior, Digits "30" |
-| **2** | No Heavy Trucks | Circular, Red border, White interior, Red truck pictogram |
-| **3** | Priority at Intersection | Triangular (upward), Red border, White interior, Black cross |
-| **4** | Go Straight | Circular, Solid Blue background, White upward arrow |
-
----
 
 ## 3. Repository Architecture & File Map
 
