@@ -47,3 +47,4 @@ data_cache/
 !model1/model1.joblib
 !model2/model2.joblib
 
+!model3/model3.joblib
