@@ -1,0 +1,22 @@
+# Virtual environments
+imageproject/
+.venv/
+venv/
+env/
+
+# Python & test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Raw dataset & generated prediction outputs
+Training Set/
+Training Set.zip
+predictions.csv
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*~
