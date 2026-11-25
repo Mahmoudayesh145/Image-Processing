@@ -157,6 +157,41 @@ Model 3 extracts **16 distinct feature groups** across three specialized feature
 | **G15**| `hog_left_4x4` | **756** | Fine $4 \times 4$-cell HOG focused strictly on the left $16 \times 32$ half (the tens digit). Isolates '2' vs. '3' while ignoring the shared '0'. |
 | **G16**| `digit_otsu_geom`| **133** | Otsu horizontal & vertical ink projections (112 dims) + 4×4 spatial ink zoning + stroke gap measurements (21 dims). Measures bottom-left ink mass ('2' base) vs. mid-left gap ('3' loops). |
 
+#### In-Depth Summary of Each Feature Extraction (Why Each Feature Exists):
+
+1. **`hog_global` (G1 – 900 dims):**  
+   Computed on the $48 \times 48$ aspect-padded grayscale sign using $8 \times 8$ pixel cells and $16 \times 16$ blocks. This builds a spatial histogram of gradient directions along the outer border, allowing the model to instantly distinguish macroscopic sign shapes: circular (Speed limits), triangular (Yield), diamond (Priority Road), or octagonal (Stop).
+2. **`hog_roi` (G2 – 324 dims):**  
+   Computed on the cropped $32 \times 32$ center pictogram using $8 \times 8$ cells. It isolates the internal symbol (the truck silhouette in Class 2, the arrow in Class 4, or digits in Classes 0/1) while ignoring external roadside scenery and foliage.
+3. **`color_hist` (G5 – 128 dims):**  
+   A 2D joint histogram of Hue (16 bins) and Saturation (4 bins) computed for both the whole sign (64 dims) and the inner core (64 dims). By discarding the Value (brightness) channel, this feature identifies the signature red ring and yellow/white background regardless of whether the photo was taken at noon, dusk, or under shadow.
+4. **`color_ratio` (G6 – 12 dims):**  
+   Computes the exact percentage of Red, Blue, White, and Black pixels across 3 concentric geometric zones: full image, center $50\%$ box, and outer border. For example, a Speed Limit sign has a high percentage of red on the outer ring and white in the center, whereas a Mandatory sign has a solid blue center.
+5. **`shape_mask` (G7 – 26 dims):**  
+   Extracts binary masks of red and blue color regions and runs morphological contour analysis. It computes circularity ($4\pi \cdot \text{Area} / \text{Perimeter}^2$), solidity ($\text{Area} / \text{ConvexHullArea}$), bounding box extent, aspect ratio, polygon vertex count (via Douglas-Peucker approximation), and 7 log-transformed rotation/scale-invariant Hu Moments. This gives mathematical confirmation of geometric shape.
+6. **`edge_density` (G8 – 10 dims):**  
+   Applies a Canny edge detector and computes the mean edge pixel concentration across a $3 \times 3$ spatial grid plus the global sign average. Distinguishes complex internal contours (like the truck pictogram) from smooth signs.
+7. **`hog_norm_64` (G9 – 1,764 dims):**  
+   Extracts $8 \times 8$-cell HOG on the $64 \times 64$ illumination-normalized luminance buffer (after Gray-World white balancing, $[2\%, 98\%]$ percentile contrast stretching, and adaptive gamma correction). This recovers critical edge gradients that would otherwise be destroyed by dark shadows, headlight glare, or foggy conditions.
+8. **`hog_norm_32` (G10 – 324 dims):**  
+   Applies HOG on the $32 \times 32$ normalized inner symbol core, guaranteeing crisp, noise-free digit and pictogram edges even under severe adverse weather.
+9. **`lab_hsv_grid` (G11 – 108 dims):**  
+   Downsamples the sign face into a $6 \times 6$ spatial grid and records CIE LAB $a^*$ (green-to-red axis), $b^*$ (blue-to-yellow axis), and HSV Saturation ($S$). Because the $L$ (luminance) channel is omitted, this provides a lighting-invariant local color map that cannot be fooled by car headlights or streetlights.
+10. **`concentric_cues` (G12 – 13 dims):**  
+    Samples mean $L, a, b, S$ values across 3 concentric geometric masks: Inner Disc ($R < 0.55$), Circular Border Ring ($0.70 \le R \le 0.95$), and the 4 Outer Corners, plus the corner-to-center contrast ratio. This acts as a physical template matcher for standard European circular traffic signs.
+11. **`raw_quality` (G13 – 5 dims):**  
+    Records input image quality metrics: mean brightness, mean saturation, contrast spread, Laplacian variance (blur/sharpness detector), and original image resolution. This provides the classifier with context about how degraded or low-resolution the input image is.
+12. **`hog_digit_4x4` (G14 – 1,764 dims):**  
+    A specialized high-resolution HOG descriptor with tiny $4 \times 4$ pixel cells and $8 \times 8$ blocks over the $32 \times 32$ inner core. Standard $8 \times 8$ or $16 \times 16$ cells blur thin number strokes; this $4 \times 4$ grid captures the delicate curves and corners of number glyphs.
+13. **`hog_left_4x4` (G15 – 756 dims):**  
+    Fine $4 \times 4$-cell HOG applied strictly to the left half ($16 \times 32$ pixels). Because Speed 20 and Speed 30 share an identical right digit (**'0'**), this feature focuses $100\%$ of its gradient power exclusively on the tens digit (**'2'** vs. **'3'**).
+14. **`digit_otsu_geom` (G16 – 133 dims):**  
+    Applies Otsu automatic binary thresholding to segment dark digit ink from the bright sign background, then computes:
+    - *Horizontal & Vertical Ink Projections (112 dims):* Row-by-row and column-by-column ink mass profiles across the full core and left digit.
+    - *Bottom-Left Ink Mass:* High in digit **'2'** (which has a solid, flat horizontal baseline); low in digit **'3'** (which curls upward into an open loop).
+    - *Mid-Left Ink Gap:* Deep horizontal indent in digit **'3'** (between its two loops); solid diagonal stroke in digit **'2'**.
+    - *Zoning Grid (16 dims):* $4 \times 4$ spatial distribution of dark ink in the left digit window.
+
 ---
 
 ### Stage 3: Feature Group Variance Equalization (`GroupScaleTransformer`)
@@ -168,36 +203,100 @@ Model 3 extracts **16 distinct feature groups** across three specialized feature
 
 ---
 
-### Stage 4: Dual-Branch 5-Class Soft Voting Ensemble
+### Stage 4 & 5: How the Classifier Modeling Happens (Architecture & Flow)
 
-Rather than training a single classifier that compromises between pristine images and heavily damaged images, Model 3 trains two distinct specialists:
+The classification system in Model 3 is a **Hierarchical 3-Branch Soft-Voting Cascade** built strictly using `scikit-learn`:
 
-1. **Branch A (Digit & Scale Specialist):**
-   - Fitted on base training images + subtle scale, crop, and white-balance jitter.
-   - Uses a soft-voting ensemble: **Calibrated RBF SVM (Weight = 2)** + **Balanced Logistic Regression (Weight = 1)**.
-   - Specializes in high-resolution discrimination and crisp glyph recognition.
-2. **Branch B (Weather & Environmental Specialist):**
-   - Fitted on base training images + heavy physical augmentations (tree leaves, concrete walls, spray graffiti, rain streaks, fog, night shadows, sensor noise).
-   - Uses a soft-voting ensemble: **Calibrated RBF SVM (Weight = 1)** + **Balanced Logistic Regression (Weight = 1)**.
-   - Specializes in surviving severe occlusion and extreme atmospheric degradation.
-3. **Platt Probability Calibration & Consensus:**
-   - Both branches output well-calibrated posterior probabilities $P(c \mid x)$ via 3-fold cross-validated sigmoid scaling (`CalibratedClassifierCV`).
-   - The primary probability is blended by soft consensus:
-     $$P_{\text{primary}}(c) = w \cdot P_A(c) + (1 - w) \cdot P_B(c)$$
+```
+                       ┌────────────────────────────────────────────────────────┐
+                       │                   INPUT FEATURE VECTOR                 │
+                       └───────────┬────────────────────────────────┬───────────┘
+                                   │                                │
+                    [Primary 3,614 Dimensions]             [View C 2,653 Dims]
+                                   │                                │
+                     ┌─────────────┴─────────────┐                  │
+                     ▼                           ▼                  │
+            ┌─────────────────┐         ┌─────────────────┐         │
+            │    BRANCH A     │         │    BRANCH B     │         │
+            │ Digit / Scale   │         │ Weather/Stress  │         │
+            │   Specialist    │         │   Specialist    │         │
+            └────────┬────────┘         └────────┬────────┘         │
+                     │                           │                  │
+                     └─────────────┬─────────────┘                  │
+                                   ▼                                │
+                        Stage 1 Probability Fusion                  │
+                           P(class | x) [5 classes]                 │
+                                   │                                │
+                       Is winning class 0 or 1?                     │
+                                   │                                │
+                        ┌──────────┴──────────┐                     │
+                        │                     │                     │
+                    NO (2, 3, 4)           YES (0 or 1)             │
+                        │                     │                     │
+                        ▼                     └──────────┬──────────┘
+                  [FINAL OUTPUT]                         ▼
+             Priority / Yield / Stop             ┌─────────────────┐
+                                                 │    BRANCH C     │
+                                                 │ Binary 20 vs 30 │
+                                                 │   Specialist    │
+                                                 └────────┬────────┘
+                                                          ▼
+                                                    [FINAL OUTPUT]
+                                                   Speed 20 / Speed 30
+```
 
----
+#### 1. The Base Classifiers & Why They Complement Each Other:
+Inside every branch, two distinct classical algorithms are combined:
+- **Calibrated Non-Linear Support Vector Machine (`SVC` with RBF Kernel):**
+  - Configured with $C=10.0$, `gamma='scale'`, and `class_weight='balanced'`.
+  - The Radial Basis Function (RBF) kernel projects the 3,614-D and 2,653-D feature spaces into an infinite-dimensional Hilbert space, finding optimal non-linear maximum-margin decision hyperplanes.
+  - Standard SVM outputs raw uncalibrated geometric distances to the hyperplane. Model 3 wraps the SVM in **`CalibratedClassifierCV(cv=3, ensemble=False)`** using Platt scaling (sigmoid fitting across 3-fold cross-validation) to transform margin scores into true, reliable posterior probabilities $P(c \mid x) \in [0.0, 1.0]$.
+- **Multinomial Logistic Regression (`LogisticRegression`):**
+  - Configured with $C=5.0$ (Primary) / $C=3.0$ (Speed), `class_weight='balanced'`, and `max_iter=1000`.
+  - Serves as a regularized linear probabilistic baseline. While RBF SVM handles complex non-linear boundaries, Logistic Regression prevents the model from overfitting to localized noise spikes or novel background artifacts.
 
-### Stage 5: Stage-2 Binary '20 vs 30' Specialist Cascade
+#### 2. The 3 Specialist Branches:
+The training problem is divided across 3 specialist models with targeted training partitions:
+- **Branch A (Digit & Scale Specialist — 5 Classes):**
+  - *Training Data:* Base GTSRB training set + subtle scale, crop, and white-balance jitter.
+  - *Ensemble:* Soft voting of **Calibrated RBF SVM (Weight = 2)** + **Logistic Regression (Weight = 1)**.
+  - *Role:* Delivers high-precision discrimination on clean, well-lit signs and crisp number glyphs.
+- **Branch B (Weather & Adverse Stress Specialist — 5 Classes):**
+  - *Training Data:* Base GTSRB training set + balanced physical stress augmentations across all 5 classes (tree leaf occlusions, concrete pillars, spray graffiti, rain streaks, fog scattering, dusk shadows, and sensor ISO noise).
+  - *Ensemble:* Soft voting of **Calibrated RBF SVM (Weight = 1)** + **Logistic Regression (Weight = 1)**.
+  - *Role:* Delivers extreme resilience when road signs are partially covered, dirty, or degraded by adverse weather.
+- **Branch C (Stage-2 Binary '20 vs 30' Specialist — Binary 0 vs 1):**
+  - *Training Data:* Dedicated crops of Speed 20 and Speed 30 signs across all conditions.
+  - *Features:* Operates exclusively on **View C (G14–G16, 2,653 dimensions)** of fine $4 \times 4$ HOG and Otsu ink projections.
+  - *Ensemble:* Soft voting of **Calibrated RBF SVM (Weight = 3)** + **Logistic Regression (Weight = 1)**.
+  - *Role:* Dedicated expert on the tens digit ('2' vs. '3').
 
-- **The Problem:** Speed 20 and Speed 30 signs share identical outer red circular rings, identical white backgrounds, and an identical right digit (**'0'**). Under motion blur or partial occlusion, 5-class classifiers often confuse the two.
-- **The Solution:**
-  1. If the Stage 4 prediction is **Priority Road (Class 2)**, **Yield (Class 3)**, or **Stop (Class 4)**, the model emits that prediction immediately.
-  2. If the Stage 4 prediction is **Speed 20** or **Speed 30**, the pipeline activates **Branch C**.
-  3. Branch C uses a dedicated binary classifier (Calibrated RBF SVM [Weight = 3] + Logistic Regression [Weight = 1]) operating strictly on **View C (G14–G16, 2,653 dims)**.
-  4. It inspects the Otsu horizontal/vertical projections and left-digit stroke geometry:
-     - **Digit 2:** Solid horizontal baseline creating high ink density in the bottom-left quadrant.
-     - **Digit 3:** Curved bottom loop leaving the bottom-left empty, with a distinct indent at the waist.
-  5. The specialist probability is blended with Stage 1 using an optimal decision pivot ($\alpha = 0.60$, threshold $= 0.38$), producing **100% accuracy on Speed 20** and **99.44% on Speed 30** on GTSRB test data.
+#### 3. Step-by-Step Decision Logic & Mathematical Formulas:
+1. **Stage 1 Probability Blending:**  
+   Given input features $x_{\text{prim}} \in \mathbb{R}^{3614}$, Branch A outputs probability vector $P_A$ and Branch B outputs $P_B$. The primary calibrated posterior probability distribution across all 5 classes is computed by class-weighted consensus:
+   $$P_{\text{primary}}(c) = \frac{w_c \cdot P_A(c) + (1 - w_c) \cdot P_B(c)}{\sum_{k=0}^{4} \left[ w_k \cdot P_A(k) + (1 - w_k) \cdot P_B(k) \right]}$$
+   where $w = [0.15, 0.15, 0.15, 0.15, 0.15]$.
+2. **Speed Limit Decision Gate:**  
+   The model checks the highest-probability class $c^* = \arg\max_c P_{\text{primary}}(c)$:
+   - If $c^* \in \{2, 3, 4\}$ (**Priority Road**, **Yield**, or **Stop**), the model immediately emits $c^*$ as the final prediction.
+   - If $c^* \in \{0, 1\}$ (**Speed 20** or **Speed 30**), the image is diverted into **Stage 2**.
+3. **Stage 2 Binary Specialist Refinement:**  
+   Branch C evaluates the fine-scale digit features $x_{\text{dig}} \in \mathbb{R}^{2653}$ to compute binary probability $P_{\text{spec}}(\text{Speed 20})$. This is combined with Stage 1 conditional probability:
+   $$P_{\text{cond}}(\text{Speed 20}) = \frac{P_{\text{primary}}(\text{Speed 20})}{P_{\text{primary}}(\text{Speed 20}) + P_{\text{primary}}(\text{Speed 30})}$$
+   $$P_{\text{mix}}(\text{Speed 20}) = \alpha \cdot P_{\text{spec}}(\text{Speed 20}) + (1 - \alpha) \cdot P_{\text{cond}}(\text{Speed 20})$$
+   with optimal blending coefficient $\alpha = 0.60$.
+4. **Calibrated Pivot Thresholding:**  
+   Because Speed 20 is rarer than Speed 30 in natural driving, the decision threshold is calibrated to $\theta = 0.38$. To maintain clean $\arg\max$ compatibility with downstream pipelines, $P_{\text{mix}}$ is mapped around the pivot $\theta \to 0.50$:
+   $$P_{\text{calibrated}}(\text{Speed 20}) = \begin{cases} 
+   0.50 + 0.50 \cdot \frac{P_{\text{mix}} - \theta}{1.0 - \theta} & \text{if } P_{\text{mix}} \ge \theta \\
+   0.50 \cdot \frac{P_{\text{mix}}}{\theta} & \text{if } P_{\text{mix}} < \theta 
+   \end{cases}$$
+   The final speed class probabilities are updated accordingly:
+   $$P_{\text{final}}(\text{Speed 20}) = S_{01} \cdot P_{\text{calibrated}}(\text{Speed 20})$$
+   $$P_{\text{final}}(\text{Speed 30}) = S_{01} \cdot (1 - P_{\text{calibrated}}(\text{Speed 20}))$$
+   where $S_{01} = P_{\text{primary}}(\text{Speed 20}) + P_{\text{primary}}(\text{Speed 30})$.
+   
+This dual-stage cascade ensures that macro-geometric signs are classified with zero overhead, while speed limit signs receive microscopic geometric inspection, achieving **100% (60/60)** on GTSRB Speed 20 and **99.44% (716/720)** on GTSRB Speed 30.
 
 ---
 
