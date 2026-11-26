@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.csv
+data_cache/
+Training Set/
+*.tmp
+.DS_Store
