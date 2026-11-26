@@ -1,11 +1,5 @@
-# Base dependencies for classical traffic sign recognition (Phase 0 Preprocessing & Feature Extraction)
-# Strictly adheres to course rules: classical CV & ML only, zero deep learning.
-# Base packages provided by autograder: numpy, opencv-python, scikit-learn, joblib.
-
-numpy>=1.26.0
-opencv-python-headless>=4.8.0
-scikit-learn>=1.4.0
-joblib>=1.3.0
-
-# Testing and verification
-pytest>=8.0.0
+# Optional extra pip packages for this repo. Listed here they are installed
+# automatically by the grading notebook (after the repo is cloned).
+# One package per line. Leave the file empty (or omit it) if the base packages
+# are enough:  numpy opencv-python scikit-learn joblib openpyxl xgboost
+# lightgbm catboost  are already provided by the grader.

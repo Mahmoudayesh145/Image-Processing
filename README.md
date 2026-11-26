@@ -13,7 +13,8 @@ Every file in this branch is self-contained and accessible directly at root or i
 ├── evaluate_cv.py                 # Leak-free 5-fold stratified track cross-validation
 ├── augment_dataset.py             # 16-mode dual-regime augmentation generator (mild vs. heavy stress)
 ├── cache_dataset.py               # Parallel training-set feature caching utility
-├── req.txt                        # Pinned dependencies for Python 3.13 (pure cv2/sklearn)
+├── req.txt                        # Template grading-notebook dependency file
+├── requirements.txt               # Clean-env runtime dependencies (Python 3.13, OpenCV < 5.0)
 ├── README.md                      # Complete project documentation & oral defense guide
 ├── .gitignore                     # Ignores data caches while keeping model3/model3.joblib tracked
 │

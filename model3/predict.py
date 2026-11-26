@@ -45,17 +45,30 @@ def load_model():
     if _CACHED_MODEL is None:
         if not MODEL_PATH.is_file():
             raise FileNotFoundError(f"Model 3 artifact not found at {MODEL_PATH}")
-        _CACHED_MODEL = joblib.load(MODEL_PATH)
+        model = joblib.load(MODEL_PATH)
+        # Avoid per-call joblib worker dispatch overhead in single-CPU/non-root containers
+        branch_tree = getattr(model, "branch_tree", None)
+        et_est = getattr(branch_tree, "et_", None)
+        if et_est is not None and hasattr(et_est, "n_jobs"):
+            et_est.n_jobs = 1
+        _CACHED_MODEL = model
     return _CACHED_MODEL
 
 
-def extract_image_features(image_path: pathlib.Path) -> np.ndarray:
-    """Loads and extracts the canonical 6,267-dimensional feature vector."""
+def extract_image_features_or_none(image_path: pathlib.Path):
+    """Loads an image and extracts its 7,876-dimensional feature vector, or None if unreadable."""
     img = load_image(str(image_path))
     if img is None:
-        return np.zeros((1, TOTAL_DIM), dtype=np.float32)
+        return None
     pre = preprocess_image(img)
-    feat = extract_features_10groups(pre)
+    return extract_features_10groups(pre)
+
+
+def extract_image_features(image_path: pathlib.Path) -> np.ndarray:
+    """Loads and extracts the canonical 7,876-dimensional feature vector."""
+    feat = extract_image_features_or_none(image_path)
+    if feat is None:
+        return np.zeros((1, TOTAL_DIM), dtype=np.float32)
     return feat.reshape(1, -1)
 
 
@@ -63,8 +76,10 @@ def predict_single_image(image_path: pathlib.Path) -> int:
     """Predicts traffic sign class (0-4) for a single image file."""
     try:
         model = load_model()
-        feats = extract_image_features(image_path)
-        return int(model.predict(feats)[0])
+        feat = extract_image_features_or_none(image_path)
+        if feat is None:
+            return DEFAULT_FALLBACK_CLASS
+        return int(model.predict(feat.reshape(1, -1))[0])
     except Exception:
         return DEFAULT_FALLBACK_CLASS
 
@@ -75,21 +90,46 @@ def run_prediction_pipeline(input_dir: pathlib.Path, output_csv: pathlib.Path):
     Strictly complies with Sections 5.3, 5.5, and 5.6 of Project Brief:
       - Ignores non-.png files
       - Header row: file_name,class
-      - Deterministic execution
+      - Deterministic execution with fallback Class 1 on unreadable/corrupt images
     """
     model = load_model()
-    png_files = sorted([p for p in input_dir.iterdir() if p.is_file() and p.name.lower().endswith(".png")])
+    png_files = sorted(
+        [p for p in input_dir.iterdir() if p.is_file() and p.name.lower().endswith(".png")],
+        key=lambda p: p.name,
+    )
     print(f"Found {len(png_files)} test images in {input_dir}.")
 
+    preds = [DEFAULT_FALLBACK_CLASS] * len(png_files)
+    valid_indices = []
+    valid_feats = []
+    for idx, img_path in enumerate(png_files):
+        try:
+            feat = extract_image_features_or_none(img_path)
+            if feat is not None and feat.shape == (TOTAL_DIM,):
+                valid_indices.append(idx)
+                valid_feats.append(feat)
+        except Exception:
+            preds[idx] = DEFAULT_FALLBACK_CLASS
+
+    batch_size = 128
+    for start in range(0, len(valid_indices), batch_size):
+        b_idx = valid_indices[start:start + batch_size]
+        b_x = np.vstack(valid_feats[start:start + batch_size])
+        try:
+            b_preds = model.predict(b_x)
+            for pos, lbl in zip(b_idx, b_preds):
+                preds[pos] = int(lbl)
+        except Exception:
+            for pos, feat in zip(b_idx, valid_feats[start:start + batch_size]):
+                try:
+                    preds[pos] = int(model.predict(feat.reshape(1, -1))[0])
+                except Exception:
+                    preds[pos] = DEFAULT_FALLBACK_CLASS
+
     output_csv.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_csv, "w", encoding="utf-8") as f:
+    with open(output_csv, "w", newline="", encoding="utf-8") as f:
         f.write("file_name,class\n")
-        for img_path in png_files:
-            try:
-                feats = extract_image_features(img_path)
-                pred_class = int(model.predict(feats)[0])
-            except Exception:
-                pred_class = DEFAULT_FALLBACK_CLASS
+        for img_path, pred_class in zip(png_files, preds):
             f.write(f"{img_path.name},{pred_class}\n")
 
     print(f"Saved {len(png_files)} predictions to {output_csv}.")
