@@ -4,7 +4,7 @@ train_model.py — Model 3 Training & Calibration Pipeline (Root Entry Point).
 Direct root execution:
   python train_model.py
 
-Trains and exports the 3-branch Model 3 specialist ensemble on CPU.
+Trains and exports the 5-branch 7,876-D Model 3 specialist ensemble on CPU (< 80 MB).
 ================================================================================
 """
 
@@ -19,6 +19,8 @@ from model3.train_model import (
     train_model3,
     make_primary_specialist,
     make_speed_specialist,
+    make_tree_primary_specialist,
+    make_tree_speed_specialist,
 )
 
 if __name__ == "__main__":

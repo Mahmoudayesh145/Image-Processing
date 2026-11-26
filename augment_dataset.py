@@ -1,7 +1,7 @@
 """
-augment_dataset.py — Model 3 Dual-Regime Augmentation Generator (Root Entry Point).
+augment_dataset.py — Model 3 16-Mode Dual-Regime Augmentation Generator (Root Entry Point).
 ================================================================================
-Generates training-set-isolated mild scale/jitter and heavy physical stress augmentations.
+Generates training-set-isolated mild scale/jitter and 16-mode heavy occlusion/weather augmentations.
 ================================================================================
 """
 

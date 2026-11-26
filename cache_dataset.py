@@ -1,7 +1,7 @@
 """
 cache_dataset.py — Model 3 Parallel Feature Caching Utility (Root Entry Point).
 ================================================================================
-Caches canonical 6,267-D training set features in parallel.
+Caches canonical 7,876-D training set features in parallel.
 ================================================================================
 """
 

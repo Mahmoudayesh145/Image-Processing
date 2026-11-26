@@ -1,7 +1,7 @@
 """
 model3/predict.py
 ================================================================================
-Model 3 Standalone Prediction Pipeline: Pure-OpenCV 3-Branch Ensemble (6,267 Dims).
+Model 3 Standalone Prediction Pipeline: Pure-OpenCV 5-Branch Ensemble (7,876 Dims).
 Completely self-contained: Zero imports from model1 or model2.
 
 Autograder Contract (Section 5.3):

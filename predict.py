@@ -4,7 +4,7 @@ predict.py — Official Autograder Entry Point for Traffic Sign Recognition (Mod
 Autograder Submission Contract (Section 5.3):
   python predict.py --input-dir <path to test images> --output-csv predictions.csv
 
-Processes all .png files using Model 3 (6,267-Dimensional Multi-View Specialist Pipeline).
+Processes all .png files using Model 3 (7,876-Dimensional 5-Branch Multi-View Specialist Pipeline).
 Completely self-contained: Pure OpenCV (cv2) and scikit-learn (zero deep learning, zero skimage).
 ================================================================================
 """
