@@ -14,6 +14,7 @@ Accepts exactly:
 """
 
 import argparse
+import importlib.util
 import pathlib
 import sys
 import cv2
@@ -21,15 +22,26 @@ import joblib
 import numpy as np
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
-PROJECT_ROOT = SCRIPT_DIR.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
-# Self-contained imports from model3 ONLY
-import model3
+# This checkout may contain the contents of the ``model3`` package directly
+# (features.py, preprocessing.py, and __init__.py at the project root). Create
+# the package under its canonical name so joblib can resolve the module paths
+# stored in model3.joblib (for example, ``model3.features``).
+if "model3" not in sys.modules:
+    package_init = SCRIPT_DIR / "__init__.py"
+    package_spec = importlib.util.spec_from_file_location(
+        "model3",
+        package_init,
+        submodule_search_locations=[str(SCRIPT_DIR)],
+    )
+    if package_spec is None or package_spec.loader is None:
+        raise ImportError(f"Could not initialize model3 package from {SCRIPT_DIR}")
+    model3 = importlib.util.module_from_spec(package_spec)
+    sys.modules["model3"] = model3
+    package_spec.loader.exec_module(model3)
+
 import model3.features
-sys.modules["model3"] = model3
-sys.modules["model3.features"] = model3.features
+import model3.preprocessing
 
 from model3.features import TOTAL_DIM, extract_features_10groups, GroupScaleTransformer, Model3DualSpecialistPipeline
 from model3.preprocessing import load_image, preprocess_image

@@ -47,3 +47,5 @@ data_cache/
 !model2/model2.joblib
 
 !model3/model3.joblib
+
+*test*
