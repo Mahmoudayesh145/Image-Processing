@@ -40,7 +40,6 @@ verify_preprocessing.py
 scripts/
 tests/
 data_cache/
-*.joblib
 !models/model1.joblib
 !models/model2.joblib
 !models/model_student10.joblib
