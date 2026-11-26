@@ -2,7 +2,7 @@
 
 Course Project for **Computer Engineering — Image Processing Course** (Cairo University).
 
-This repository implements an end-to-end traffic sign recognition pipeline strictly using **classical image processing** and **classical machine learning** techniques (no deep learning or pretrained neural networks).
+This repository implements the **`placebo` v2 Super-Model** for classical traffic sign recognition, synthesizing the strongest verified techniques across all project branches (`main`, `momo` 12-stage, `PLAN.md`, `origin/Ayesh` Model 3, and `origin/hema`) strictly using **classical image processing** and **classical machine learning** (zero deep learning or pretrained networks) and full compatibility with Python 3.13 & OpenCV 5.0 (no deprecated `cv2.HOGDescriptor`).
 
 ---
 
@@ -45,37 +45,39 @@ python predict.py --input-dir <path to test images> --output-csv predictions.csv
 
 ---
 
-## Pipeline Architecture (`src/`)
+## Placebo v2 Architecture (`src/`)
 1. **Sanitization (`src/sanitize.py`)**: Safe decoding of BGR, grayscale, BGRA, and 16-bit PNGs to 3-channel uint8 BGR.
-2. **Quality Metrics (`src/quality.py`)**: Extracts raw HSV `mean_v`, `mean_s`, contrast spread (`P95 - P5`), log Laplacian variance, and log native size; calibrates CLAHE gating strictly from training quantiles.
-3. **Preprocessing (`src/preprocess.py`)**:
-   - Selective neutral-pixel white balance (corrects color casts while protecting blue Class 4 signs).
-   - Canonical `64×64` resize (`INTER_AREA` downscale / `INTER_LINEAR` upscale).
-   - Lab `L`-channel normalization: `[2, 98]` percentile stretch → gated adaptive gamma → quality-gated CLAHE (`clipLimit=3.0`, `4×4`).
-4. **Multi-Branch Features (`src/features.py`)**:
-   - `A` (1,764): Global HOG on normalized luminance.
-   - `A2` (324): Inner-ROI HOG (`60%` central crop).
-   - `C` (108): `6×6` soft spatial grid of Lab `a*`, `b*`, and HSV `S`.
-   - `D` (13): Concentric geometric zones (inner disc, outer ring, corners).
-   - `E` (5): Standardized Stage-2 quality vector.
-   - `G` (31): Cast-robust color-excess, left/right inner-disk red/dark asymmetry, and triangle-vs-circle contour cues.
-   - `H` (648): Chromaticity HOG on Lab `a*` and `b*`.
-   - `F2` (4,974): High-res `0-vs-1` specialist features (fine digit HOG + Otsu/adaptive binary topology).
-   - `F12` (4,284): Fine `1-vs-2` specialist features (inner Lab `a*` & normalized-`L` 4×4 HOG + horizontal red/luminance asymmetry).
-5. **3-Stage Cascade (`src/cascade.py`)**:
-   - **Primary 5-class ensemble**: `0.70 * RBF-SVM (C=10)` + `0.15 * LogisticRegression (C=0.2)` + `0.15 * Semantic HistGBM` (`C+D+E+G`).
-   - **Specialist `0-vs-1`**: L2-normalized RBF-SVM (`C=0.5, class_weight="balanced"`) blended at `α = 0.85` when primary top prediction is `0` or `1`.
-   - **Specialist `1-vs-2`**: L2-normalized RBF-SVM (`C=3.0`) blended at `β = 0.65` when prediction after Stage 2A is `1` or `2`.
+2. **Quality Metrics (`src/quality.py`)**: Extracts raw HSV `mean_v`, `mean_s`, contrast spread (`P95 - P5`), log Laplacian variance, and log native size; calibrates CLAHE thresholds strictly from training quantiles.
+3. **Preprocessing & Surgical Cleaning (`src/preprocess.py`)**:
+   - **Strict Surgical Telea Inpainting**: Removes artificial vivid green foliage and neon magenta graffiti patches (`S >= 110`, `0%` false-trigger rate on clean images).
+   - **Selective Neutral-Pixel White Balance**: Corrects strong color casts while protecting blue Class 4 signs.
+   - **Canonical Resize & Lab Normalization**: `64×64` resize (`INTER_AREA`/`INTER_LINEAR`), Lab `L`-channel `[2, 98]` percentile stretch, gated adaptive gamma, and quality-gated CLAHE.
+4. **Multi-Branch & Complementary Features (`src/features.py`)**:
+   - Primary (`2,893` dims): `A` Global HOG (`1764`), `A2` Inner-ROI HOG (`324`), `C` `6×6` Lab/HSV grid (`108`), `D` concentric geometric cues (`13`), `E` raw quality (`5`), `G` cast-robust asymmetry & triangle-vs-circle contour cues (`31`), `H` Lab chromaticity HOG (`648`).
+   - Complementary (`M_ce` + `M_dt`): Concentric Hellinger HSV/LAB histograms + 3-scale `3×3` Canny edge grid + Hu moments (`153` dims), plus inner `8×8` zoning & `'0'` loop / `'2'-vs-'3'` hole topology (`144` dims).
+   - Specialists: `F2` (`4,974` + `M_dt`) for `0-vs-1` and `F12` (`4,284` + `M_ce`) for `1-vs-2`.
+5. **Diverse Ensemble, OOF Meta-Stacker & Cascade (`src/cascade.py`, `src/augment.py`)**:
+   - **Proportional Multi-Defect Augmentation**: `1/3` uniform augmentation across all classes covering occlusion, foliage, graffiti, perspective, blur, dark, glare, and color cast.
+   - **Primary 5-Class Ensemble**: Raw RBF-SVM (`C=10`) + Hellinger signed-sqrt RBF-SVM (`C=10`) + Hellinger Poly-2 SVM (`C=5`) + LogisticRegression + Rich Semantic HistGBM (fed with `C, D, E, G, M_ce, M_dt`, Shrinkage-LDA posteriors, and class-prototype cosine similarities).
+   - **Multi-Kernel Specialists**: `0-vs-1` (`F2` raw RBF + Hellinger `F2+M_dt` RBF + Poly-2) and `1-vs-2` (Hellinger `F12+M_ce` RBF + Poly-2 + Semantic HGB).
+   - **Hybrid Stack-Cascade & Confidence-Gated TTA-B**: Blends a 3-fold group-OOF `LogisticRegression` meta-stacker (`0.55`) with the weighted ensemble (`0.45`), routes through `0-vs-1` (`α=0.85`) and `1-vs-2` (`β=0.65`), and triggers deterministic `92% crop + unsharp + ±1px shift` TTA only on low-confidence/borderline samples.
+   - **Compact `float16` Storage**: Strips unused `LDA.covariance_` and quantizes SVM support vectors to `float16` (< 25 MB per artifact, `~4.87e-7` max prob difference).
 
 ---
 
-## Verified Benchmark Results (Track-Grouped Evaluation)
+## Verified Benchmark Results (Leak-Free Track-Grouped Evaluation)
 
-| Pipeline | 5-Fold CV Weighted F1 (N=5,790) | 5-Fold Macro F1 | CV Errors | Locked Test Weighted F1 (N=1,170) | Locked Test Errors |
-|:---|:---:|:---:|:---:|:---:|:---:|
-| 12-stage baseline | 97.41% ± 0.48% | 95.55% | 149 | 99.06% | 11 |
-| `PLAN.md` pipeline | 97.44% ± 0.66% | 95.82% | 147 | 99.14% | 10 |
-| **Placebo (this branch)** | **98.47% ± 0.30%** | **96.71%** | **88** | **99.57%** | **5** |
+All branch pipelines were evaluated on the exact same frozen `StratifiedGroupKFold` track-grouped splits (`evaluation_harness/dataset_splits.csv`): 5-fold CV (`5,790` images) and an untouched Locked Test Split (`1,170` images, `39` unseen physical tracks).
+
+| Pipeline | 5-Fold CV WF1 (`N=5,790`) | CV Macro F1 | CV Errors | Fold-0 9-Regime Stress Avg | Locked Test WF1 (`N=1,170`) | Locked Macro F1 | Test Errors |
+|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| `origin/Ayesh` (Model 3) | 97.07% ± 0.67% | 94.63% | 173 | 90.80% | 97.74% | 95.71% | 27 |
+| `momo` (12-stage) | 97.41% ± 0.48% | 95.55% | 149 | — | 99.06% | — | 11 |
+| `PLAN.md` pipeline | 97.44% ± 0.66% | 95.82% | 147 | — | 99.14% | — | 10 |
+| `origin/hema` (80/20 leak-free) | 97.77% | 94.92% | 128 | 93.84% | 98.98% | 98.09% | 12 |
+| `origin/hema` (5-fold leak-free) | 97.83% ± 0.27% | 95.95% | 127 | 92.98% | 99.40% | 98.33% | 7 |
+| `Placebo` v1 | 98.47% ± 0.30% | 96.81% | 88 | 95.34% | 99.57% | — | 5 |
+| **`Placebo` v2 (this branch)** | **98.58% ± 0.42%** | **96.78%** | **81** | **95.98%** | **99.57%** | **98.72%** | **5** |
 
 ---
 
@@ -86,21 +88,24 @@ python predict.py --input-dir <path to test images> --output-csv predictions.csv
 ├── README.md
 ├── requirements.txt        # Exact pinned Python 3.13 dependencies
 ├── predict.py              # Autograder CLI entry point (--input-dir, --output-csv)
-├── models/                 # Pre-trained xz-compressed models committed for offline inference
+├── models/                 # Pre-trained xz-compressed models (< 25 MB each) for offline inference
 │   ├── pipeline_config.joblib
-│   ├── primary_model.joblib
+│   ├── primary_svm_raw.joblib
+│   ├── primary_svm_hl.joblib
+│   ├── primary_poly_hl.joblib
 │   ├── specialist_01.joblib
 │   └── specialist_12.joblib
 ├── src/
 │   ├── __init__.py
-│   ├── config.py           # All hyperparameters and weights in one place
-│   ├── sanitize.py         # Stage 1 bulletproof .png loading
-│   ├── quality.py          # Stage 2 quality metrics & threshold calibration
-│   ├── preprocess.py       # Color balance, resize, Lab luminance normalization
-│   ├── features.py         # Primary branches (A, A2, C, D, E, G, H) & specialists (F2, F12)
-│   ├── cascade.py          # Ensemble + 0-vs-1 & 1-vs-2 cascade inference
-│   ├── train.py            # Reproduces splits, CV/test eval, and trains final models/
-│   └── evaluate.py         # Per-defect breakdown and synthetic stress tests
+│   ├── config.py           # Hyperparameters, weights, and thresholds
+│   ├── sanitize.py         # Safe .png ingestion and channel sanitization
+│   ├── quality.py          # Raw quality metrics & threshold calibration
+│   ├── preprocess.py       # Surgical Telea inpainting, white balance, resize, Lab normalization, TTA views
+│   ├── features.py         # Multi-branch features (A..H, M_ce, M_dt, F2, F12) & Hellinger/prototype transforms
+│   ├── augment.py          # Proportional multi-defect training augmentation & 9-regime stress simulation
+│   ├── cascade.py          # Float16 model loading, Hybrid stacker + cascade routing, confidence-gated TTA-B
+│   ├── train.py            # Reproducible training & 3-fold group-OOF stacker fitting
+│   └── evaluate.py         # Real-defect breakdown & 9-regime stress evaluation
 ├── tests/
 │   └── test_pipeline.py    # Unit & end-to-end CLI/determinism tests
 └── EDA/                    # Exploratory data analysis script and figures

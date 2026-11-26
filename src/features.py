@@ -1,28 +1,32 @@
 """
-Stage 8 & Stage 11: Multi-Branch Classical Feature Extraction
-=============================================================
-Primary branches (2,893 dims total):
-  - A  (1764): Global HOG on normalized luminance (overall sign geometry & glyphs)
-  - A2  (324): Inner-ROI HOG on central 60% crop (isolates digits from border clutter)
+Stage 8, Stage 11 & Complementary Branch Feature Extraction + Shared Transforms
+==============================================================================
+Primary branches (2,893 dims total, OpenCV 5.0 + skimage safe):
+  - A  (1764): Global HOG on normalized luminance
+  - A2  (324): Inner-ROI HOG on central 60% crop
   - C   (108): 6x6 soft spatial grid of Lab a*, Lab b*, and HSV Saturation
   - D    (13): Concentric geometric zones (inner disc, outer ring, 4 corners)
-  - E     (5): Raw Stage-2 quality vector (brightness, saturation, spread, sharpness, size)
+  - E     (5): Raw Stage-2 quality vector
   - G    (31): Semantic asymmetry, cast-robust color excess, & triangle-vs-circle contour cues
-  - H   (648): Chromaticity HOG on Lab a* & Lab b* (ignores grayscale occlusion & shadows)
+  - H   (648): Chromaticity HOG on Lab a* & Lab b*
+
+Complementary multi-branch additions (from cross-branch synthesis):
+  - M_ce (153): Concentric Hellinger HSV/LAB histograms (112) + 3-scale 3x3 Canny edge density (27) + Hu moments (14)
+  - M_dt (144): Inner 8x8 gray+Otsu zoning (128) + '0' loop / '2'-vs-'3' quadrant / CCOMP hole topology (16)
 
 Cascade specialist branches:
-  - F2 (4974): High-resolution 0-vs-1 ("20 vs 30") digit HOG + Otsu/adaptive binary topology
+  - F2 (4974): High-res 0-vs-1 ("20 vs 30") digit HOG + Otsu/adaptive binary topology
   - F12(4284): Fine 1-vs-2 ("30 vs No Heavy Trucks") inner Lab a* + normalized-L HOG & asymmetry
 """
 
-from typing import Dict
+from typing import Dict, Iterable
 
 import cv2
 import numpy as np
 from skimage.feature import hog
 
 from src.config import PipelineConfig
-from src.preprocess import preprocess_image
+from src.preprocess import preprocess_image, strict_clean_occlusions
 from src.quality import compute_raw_quality
 
 
@@ -38,11 +42,169 @@ def _hog_vec(img: np.ndarray, cell_px: int = 8) -> np.ndarray:
     ).astype(np.float32)
 
 
+def hellinger_power_map(mat: np.ndarray) -> np.ndarray:
+    """Signed square-root Hellinger mapping dampening contrast/glare spikes."""
+    return np.sign(mat) * np.sqrt(np.abs(mat) + 1e-8)
+
+
+def l2_normalize_rows(mat: np.ndarray) -> np.ndarray:
+    """Row-wise L2 normalization after standardization."""
+    if mat.ndim == 1:
+        mat = mat.reshape(1, -1)
+    norms = np.maximum(np.linalg.norm(mat, axis=1, keepdims=True), 1e-6)
+    return mat / norms
+
+
+def compute_prototype_cosine(mat: np.ndarray, centroids: np.ndarray) -> np.ndarray:
+    """Compute cosine similarity between rows of `mat` and class `centroids`."""
+    x_norms = np.linalg.norm(mat, axis=1, keepdims=True) + 1e-8
+    c_norms = np.linalg.norm(centroids, axis=1, keepdims=True).T + 1e-8
+    return (mat @ centroids.T) / (x_norms * c_norms)
+
+
+def transform_primary_branches(
+    branches: Dict[str, np.ndarray],
+    scalers: dict,
+    weights: Dict[str, float],
+    hellinger_keys: Iterable[str] = (),
+) -> np.ndarray:
+    """Apply optional Hellinger mapping, standardize, weight, and horizontally stack branches."""
+    h_set = set(hellinger_keys)
+    parts = []
+    for key, w in weights.items():
+        arr = branches[key]
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        if key in h_set:
+            arr = hellinger_power_map(arr)
+        parts.append(scalers[key].transform(arr) * w)
+    return np.hstack(parts)
+
+
+def transform_semantic_matrix(
+    branches: Dict[str, np.ndarray],
+    sem_scalers: dict,
+    sem_keys: Iterable[str],
+    X_prim_hl: np.ndarray,
+    lda,
+    centroids: np.ndarray,
+) -> np.ndarray:
+    """Build rich tree matrix combining semantic cues, LDA posteriors, and prototype cosines."""
+    sem_parts = []
+    for key in sem_keys:
+        arr = branches[key]
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        sem_parts.append(sem_scalers[key].transform(arr))
+    lda_probs = lda.predict_proba(X_prim_hl)
+    proto_cos = compute_prototype_cosine(X_prim_hl, centroids)
+    return np.hstack(sem_parts + [lda_probs, proto_cos])
+
+
+def _extract_complementary_branches(res64: np.ndarray, lab64: np.ndarray, hsv64: np.ndarray, lum_u8: np.ndarray) -> Dict[str, np.ndarray]:
+    """Extract concentric HSV/LAB histograms + Canny grid (`M_ce`) and digit loop topology (`M_dt`)."""
+    inner_m = np.zeros((64, 64), dtype=np.uint8)
+    cv2.circle(inner_m, (32, 32), int(64 * 0.29), 255, -1)
+    outer_m = cv2.bitwise_not(inner_m)
+    hist_feats = []
+    for mask in (outer_m, inner_m):
+        for img_src, ch, bins, rng in (
+            (hsv64, 0, 16, [0, 180]),
+            (hsv64, 1, 8, [0, 256]),
+            (hsv64, 2, 8, [0, 256]),
+            (lab64, 1, 12, [0, 256]),
+            (lab64, 2, 12, [0, 256]),
+        ):
+            hv = cv2.calcHist([img_src], [ch], mask, [bins], rng).flatten()
+            l1 = hv / (np.sum(hv) + 1e-6)
+            hist_feats.append(np.sqrt(np.maximum(l1, 0.0)))
+
+    edge_feats = []
+    blurred = cv2.GaussianBlur(lum_u8, (3, 3), 0.7)
+    for lo, hi in ((40, 110), (70, 165), (100, 220)):
+        edges = cv2.Canny(blurred, lo, hi).astype(np.float32) / 255.0
+        for r in range(3):
+            r0, r1 = (r * 64) // 3, ((r + 1) * 64) // 3
+            for c in range(3):
+                c0, c1 = (c * 64) // 3, ((c + 1) * 64) // 3
+                edge_feats.append(float(np.mean(edges[r0:r1, c0:c1])))
+
+    gray64 = cv2.cvtColor(res64, cv2.COLOR_BGR2GRAY)
+    hu_g = cv2.HuMoments(cv2.moments(gray64)).flatten()
+    hu_g = -np.sign(hu_g) * np.log10(np.abs(hu_g) + 1e-12)
+    red_m = cv2.bitwise_or(
+        cv2.inRange(hsv64, (0, 45, 35), (15, 255, 255)),
+        cv2.inRange(hsv64, (162, 45, 35), (180, 255, 255)),
+    )
+    hu_r = cv2.HuMoments(cv2.moments(red_m)).flatten()
+    hu_r = -np.sign(hu_r) * np.log10(np.abs(hu_r) + 1e-12)
+
+    m_ce = np.concatenate([
+        np.concatenate(hist_feats),
+        np.array(edge_feats, dtype=np.float32),
+        hu_g.astype(np.float32),
+        hu_r.astype(np.float32),
+    ]).astype(np.float32)
+
+    # Digit loop topology & zoning on central 32x32
+    inner = lum_u8[16:48, 16:48]
+    inner_norm = cv2.normalize(inner, None, 0, 255, cv2.NORM_MINMAX)
+    _, bin_inv = cv2.threshold(inner_norm, 0, 1, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    bin_f = bin_inv.astype(np.float32)
+
+    zoned_g = cv2.resize(inner_norm, (8, 8), interpolation=cv2.INTER_AREA).flatten() / 255.0
+    zoned_b = cv2.resize(bin_f, (8, 8), interpolation=cv2.INTER_AREA).flatten()
+    left_d = bin_f[3:29, 2:17]
+    right_d = bin_f[3:29, 16:30]
+
+    q_tl = float(np.mean(left_d[:9, :7]))
+    q_tr = float(np.mean(left_d[:9, 7:]))
+    q_ml = float(np.mean(left_d[9:17, :7]))
+    q_mr = float(np.mean(left_d[9:17, 7:]))
+    q_bl = float(np.mean(left_d[17:, :7]))
+    q_br = float(np.mean(left_d[17:, 7:]))
+
+    r_center_hole = float(np.mean(right_d[8:18, 4:10]))
+    r_outer_ring = float(np.sum(right_d) - np.sum(right_d[8:18, 4:10])) / float(max(right_d.size - 60, 1))
+    zero_loop_score = r_outer_ring - r_center_hole
+
+    _, hierarchy = cv2.findContours(bin_inv.astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    n_outer, n_holes = 0, 0
+    if hierarchy is not None:
+        for hn in hierarchy[0]:
+            if hn[3] == -1:
+                n_outer += 1
+            else:
+                n_holes += 1
+
+    horiz_trans = float(np.mean(np.abs(np.diff(bin_f[10:22, :], axis=1))))
+    struct_cues = np.array([
+        q_tl, q_tr, q_ml, q_mr, q_bl, q_br,
+        q_bl - q_br, q_bl - q_tl, q_mr - q_ml,
+        r_center_hole, r_outer_ring, zero_loop_score,
+        min(n_outer, 6) / 6.0, min(n_holes, 4) / 4.0,
+        horiz_trans,
+        float(np.mean(bin_f[:16, :]) - np.mean(bin_f[16:, :])),
+    ], dtype=np.float32)
+
+    m_dt = np.concatenate([
+        zoned_g.astype(np.float32),
+        zoned_b.astype(np.float32),
+        struct_cues,
+    ]).astype(np.float32)
+
+    return {
+        "M_ce": np.nan_to_num(m_ce, nan=0.0, posinf=0.0, neginf=0.0),
+        "M_dt": np.nan_to_num(m_dt, nan=0.0, posinf=0.0, neginf=0.0),
+    }
+
+
 def extract_all_branches(img_bgr: np.ndarray, spread_thresh: float, cfg: PipelineConfig) -> Dict[str, np.ndarray]:
-    """Extract all primary and specialist feature branches for a single sanitized BGR image."""
-    raw_q = compute_raw_quality(img_bgr)
+    """Extract all primary, complementary (`M_ce`, `M_dt`), and specialist feature branches."""
+    img_clean = strict_clean_occlusions(img_bgr, cfg)
+    raw_q = compute_raw_quality(img_clean)
     contrast_spread = float(raw_q[2])
-    prep = preprocess_image(img_bgr, contrast_spread, spread_thresh, cfg)
+    prep = preprocess_image(img_clean, contrast_spread, spread_thresh, cfg)
 
     res64 = prep["res64"]
     lab64 = prep["lab64"]
@@ -54,7 +216,7 @@ def extract_all_branches(img_bgr: np.ndarray, spread_thresh: float, cfg: Pipelin
     feat_A = _hog_vec(lum_u8, cell_px=8)
 
     # --- Branch A2: Inner-ROI HOG (324) ---
-    margin = int(cfg.target_size * 0.20)  # 12 px -> central 40x40
+    margin = int(cfg.target_size * 0.20)
     crop = lum_u8[margin:cfg.target_size - margin, margin:cfg.target_size - margin]
     crop_32 = cv2.resize(crop, (32, 32), interpolation=cv2.INTER_AREA)
     feat_A2 = _hog_vec(crop_32, cell_px=8)
@@ -198,7 +360,7 @@ def extract_all_branches(img_bgr: np.ndarray, spread_thresh: float, cfg: Pipelin
         feat_F, hog_dt_raw, hog_dt_adap, hog_dt_full, lowres_d1, lowres_d2, h_p, v_p, q_feats
     ]).astype(np.float32)
 
-    # --- Branch F12: 1-vs-2 ("30 vs No Heavy Trucks") Specialist Features (4297) ---
+    # --- Branch F12: 1-vs-2 ("30 vs No Heavy Trucks") Specialist Features (4284) ---
     inner_bgr = cv2.resize(res64[12:52, 12:52], (32, 32), interpolation=cv2.INTER_AREA)
     inner_lab = cv2.cvtColor(inner_bgr, cv2.COLOR_BGR2LAB)
     a_in_32 = inner_lab[:, :, 1]
@@ -225,7 +387,7 @@ def extract_all_branches(img_bgr: np.ndarray, spread_thresh: float, cfg: Pipelin
         grid_r, grid_a, grid_l, feat_G, feat_C, feat_A2, raw_q
     ]).astype(np.float32)
 
-    return {
+    out = {
         "A": feat_A,
         "A2": feat_A2,
         "C": feat_C,
@@ -236,26 +398,5 @@ def extract_all_branches(img_bgr: np.ndarray, spread_thresh: float, cfg: Pipelin
         "F2": feat_F2,
         "F12": feat_F12,
     }
-
-
-def transform_weighted_branches(
-    branches: Dict[str, np.ndarray],
-    scalers: dict,
-    weights: Dict[str, float],
-) -> np.ndarray:
-    """Standardize and weight a set of feature branches into a concatenated matrix."""
-    parts = []
-    for key, w in weights.items():
-        arr = branches[key]
-        if arr.ndim == 1:
-            arr = arr.reshape(1, -1)
-        parts.append(scalers[key].transform(arr) * w)
-    return np.hstack(parts)
-
-
-def l2_normalize_rows(mat: np.ndarray) -> np.ndarray:
-    """Row-wise L2 normalization after standardization."""
-    if mat.ndim == 1:
-        mat = mat.reshape(1, -1)
-    norms = np.maximum(np.linalg.norm(mat, axis=1, keepdims=True), 1e-6)
-    return mat / norms
+    out.update(_extract_complementary_branches(res64, lab64, hsv64, lum_u8))
+    return out

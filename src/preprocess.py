@@ -1,17 +1,50 @@
 """
-Stages 3, 5 & 6: Color Balance, Canonical Resize & Luminance Normalization
-==========================================================================
-1. Stage 6: Selective neutral-pixel white balance (protects blue Class 4 signs).
-2. Stage 3: Canonical resize to 64x64 (INTER_AREA when shrinking, INTER_LINEAR when enlarging).
-3. Stage 5: Lab L-channel percentile stretch [2, 98], gated adaptive gamma, quality-gated CLAHE.
+Stages 3, 5, 6 & Surgical Occlusion Cleaning + TTA View Generation
+===================================================================
+1. Strict Telea inpainting of vivid artificial green foliage / neon magenta graffiti (0% clean false trigger).
+2. Selective neutral-pixel white balance (protects blue Class 4 signs).
+3. Canonical resize to 64x64 (INTER_AREA downscale, INTER_LINEAR upscale).
+4. Lab L-channel percentile stretch [2, 98], gated adaptive gamma, quality-gated CLAHE.
+5. Deterministic TTA-B views (92% center crop, unsharp sharpen, +/-1px shift).
 """
 
-from typing import Dict
+from typing import Dict, List
 
 import cv2
 import numpy as np
 
 from src.config import PipelineConfig
+
+
+def strict_clean_occlusions(img_bgr: np.ndarray, cfg: PipelineConfig) -> np.ndarray:
+    """Telea-inpaint artificial vivid green foliage & neon magenta patches without touching clean signs."""
+    h, w = img_bgr.shape[:2]
+    hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV)
+    green_mask = cv2.inRange(hsv, (35, cfg.telea_s_green, 40), (88, 255, 220))
+    magenta_mask = cv2.inRange(hsv, (138, cfg.telea_s_magenta, 50), (166, 255, 255))
+    occ_mask = cv2.bitwise_or(green_mask, magenta_mask)
+    occ_ratio = float(np.count_nonzero(occ_mask)) / float(max(h * w, 1))
+    if occ_ratio < cfg.telea_min_ratio or occ_ratio > cfg.telea_max_ratio:
+        return img_bgr
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    occ_mask = cv2.dilate(occ_mask, kernel, iterations=1)
+    return cv2.inpaint(img_bgr, occ_mask, 3, cv2.INPAINT_TELEA)
+
+
+def generate_tta_views(img_bgr: np.ndarray) -> List[np.ndarray]:
+    """Generate 4 deterministic test-time augmentation views (92% crop, unsharp, +/-1px shift)."""
+    h, w = img_bgr.shape[:2]
+    dy = max(1, int(h * 0.04))
+    dx = max(1, int(w * 0.04))
+    crop = img_bgr[dy:h - dy, dx:w - dx]
+    if crop.size == 0:
+        crop = img_bgr
+
+    blur = cv2.GaussianBlur(img_bgr, (3, 3), 1.0)
+    sharp = cv2.addWeighted(img_bgr, 1.35, blur, -0.35, 0)
+    shift_left = np.roll(img_bgr, -1, axis=1)
+    shift_right = np.roll(img_bgr, 1, axis=1)
+    return [crop, sharp, shift_left, shift_right]
 
 
 def apply_neutral_white_balance(img_bgr: np.ndarray, cfg: PipelineConfig) -> np.ndarray:
@@ -70,9 +103,13 @@ def normalize_luminance(
 
     lum_u8 = lum.astype(np.uint8)
     if force_clahe_clip > 0.0:
-        lum_u8 = cv2.createCLAHE(clipLimit=force_clahe_clip, tileGridSize=(cfg.clahe_grid_size, cfg.clahe_grid_size)).apply(lum_u8)
+        lum_u8 = cv2.createCLAHE(
+            clipLimit=force_clahe_clip, tileGridSize=(cfg.clahe_grid_size, cfg.clahe_grid_size)
+        ).apply(lum_u8)
     elif contrast_spread < spread_thresh:
-        lum_u8 = cv2.createCLAHE(clipLimit=cfg.clahe_clip_limit, tileGridSize=(cfg.clahe_grid_size, cfg.clahe_grid_size)).apply(lum_u8)
+        lum_u8 = cv2.createCLAHE(
+            clipLimit=cfg.clahe_clip_limit, tileGridSize=(cfg.clahe_grid_size, cfg.clahe_grid_size)
+        ).apply(lum_u8)
     return lum_u8
 
 

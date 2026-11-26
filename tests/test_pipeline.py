@@ -1,5 +1,5 @@
 """
-Unit & End-to-End Verification Tests for Placebo Pipeline
+Unit & End-to-End Verification Tests for Placebo v2 Pipeline
 """
 
 import csv
@@ -11,8 +11,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from src.augment import apply_physical_defect
 from src.config import PipelineConfig
 from src.features import extract_all_branches
+from src.preprocess import strict_clean_occlusions
 from src.quality import compute_raw_quality
 from src.sanitize import list_png_files, load_and_sanitize_image
 
@@ -40,16 +42,26 @@ def test_stage1_sanitization():
         assert load_and_sanitize_image(d / "99_corrupt.png") is None
 
 
-def test_feature_shapes():
+def test_feature_shapes_and_telea():
     cfg = PipelineConfig()
     img = np.random.default_rng(42).integers(0, 255, size=(44, 44, 3), dtype=np.uint8)
     q = compute_raw_quality(img)
     assert q.shape == (5,)
     branches = extract_all_branches(img, spread_thresh=109.3, cfg=cfg)
-    expected = {"A": 1764, "A2": 324, "C": 108, "D": 13, "E": 5, "G": 31, "H": 648, "F2": 4974, "F12": 4284}
+    expected = {
+        "A": 1764, "A2": 324, "C": 108, "D": 13, "E": 5, "G": 31, "H": 648,
+        "F2": 4974, "F12": 4284, "M_ce": 153, "M_dt": 144,
+    }
     for k, dim in expected.items():
-        assert branches[k].shape == (dim,)
+        assert branches[k].shape == (dim,), f"{k}: got {branches[k].shape}"
         assert np.all(np.isfinite(branches[k]))
+
+    # Verify strict Telea cleans synthetic green foliage without altering plain white signs
+    white_sign = np.full((48, 48, 3), 240, dtype=np.uint8)
+    assert np.array_equal(strict_clean_occlusions(white_sign, cfg), white_sign)
+    foliage_sign = apply_physical_defect(white_sign, "foliage", np.random.default_rng(0), idx=1)
+    cleaned = strict_clean_occlusions(foliage_sign, cfg)
+    assert np.mean(cleaned) > np.mean(foliage_sign)
 
 
 def test_predict_cli_contract_and_determinism():
@@ -60,7 +72,6 @@ def test_predict_cli_contract_and_determinism():
         in_dir = tmp_path / "imgs"
         in_dir.mkdir()
 
-        # Synthetic non-trivial images + junk files + corrupt PNG
         rng = np.random.default_rng(7)
         cv2.imwrite(str(in_dir / "a_img.png"), rng.integers(0, 255, size=(40, 40, 3), dtype=np.uint8))
         cv2.imwrite(str(in_dir / "b_gray.png"), rng.integers(0, 255, size=(32, 32), dtype=np.uint8))
