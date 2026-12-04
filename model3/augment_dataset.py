@@ -1,28 +1,19 @@
 """
 model3/augment_dataset.py
 ================================================================================
-Comprehensive 16-Mode Dual-Regime Augmentation Generator for Model 3 (7,876 Dimensions):
-Generates TWO complementary, strictly Training-Set-isolated augmentation pools:
-  1. Mild / Scale / White-Balance Pool (Branch A & Stage-2):
+Comprehensive 16-Mode Dual-Regime Augmentation Generator for Upgraded Model 3 (11,922 Dims):
+  1. Mild / Scale / White-Balance / Moderate-Blur Pool (7 modes; 7x Class 0 + 33% C1-4):
      - Subtle +/- 4.5 deg affine rotations & translations
-     - Scale / Margin Jitter (zoom-in & zoom-out)
+     - Scale / Margin Jitter (zoom-in 8%, tight 11% crop + cast, zoom-out 14%)
      - Cool shadow / Warm sunlight color-cast jitter
-     - Mild camera blur
-  2. Stress / Occlusion / Severe Sensor Pool (ALL 5 classes, Class 0 balanced 10x!):
-     - 18-30 deg oblique perspective tilts
-     - Roadside foliage + brown twigs (both normal & blurred foliage+motion)
-     - Urban walls, concrete overhangs & vertical mounting poles
-     - Half-sign barrier occlusions (top, bottom, left, right 32-44%)
-     - Center/off-center box cutouts (gray, white, black, RED!) & jagged polygons
-     - Dual opposing quadrant cutouts & diagonal barrier slashes
-     - Multi-hue spray graffiti & colored stickers
-     - Dark tunnel underexposure & dusk gradient, extreme backlight & sun flare
-     - Central headlight bloom & radial lens bokeh flares
-     - Rain streaks, dark storm rain, thick fog haze, snow slush splatters & mud spray
-     - Directional motion blur + chromatic ISO noise
-     - Salt-and-pepper noise + horizontal scanline dropout + 16x16/20x20 low-res pixelation
+     - Mild camera blur & mild blur+contrast drop (boosts real-world & hard Class 0!)
+  2. Stress / Occlusion / Severe Sensor Pool (16 modes; 12x Class 0 + 67% C1-4):
+     - Perspective tilt, foliage, compound foliage+motion blur, urban poles/walls,
+       half-sign barriers, cutouts, quadrant/diagonal slashes, graffiti/stickers,
+       darkness/dusk, backlight flare, headlight bloom, rain, fog/snow, mud,
+       motion+ISO noise, salt-pepper/scanline/low-res pixelation.
 
-Outputs: data_cache/augmented_features_model3.joblib
+Outputs: data_cache/augmented_features_model3_v4.joblib
 """
 
 import os
@@ -30,6 +21,7 @@ import pathlib
 import sys
 import tempfile
 import time
+import types
 from typing import List, Tuple
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -45,19 +37,27 @@ import cv2
 import joblib
 import numpy as np
 
-from model3.cache_dataset import load_cached_dataset
-from model3.features import TOTAL_DIM, extract_features_model3
-from model3.preprocessing import load_image, preprocess_image
+import features
+import preprocessing
+import model3
+model3.features = features
+model3.preprocessing = preprocessing
+sys.modules["model3.features"] = features
+sys.modules["model3.preprocessing"] = preprocessing
 
-AUG_CACHE_FILE = PROJECT_ROOT / "data_cache" / "augmented_features_model3.joblib"
-AUG_VERSION = f"model3_v3_16modes_{TOTAL_DIM}dims"
+from model3.cache_dataset import load_cached_dataset
+from features import TOTAL_DIM, extract_features_model3
+from preprocessing import load_image, preprocess_image
+
+AUG_CACHE_FILE = PROJECT_ROOT / "data_cache" / "augmented_features_model3_v4.joblib"
+AUG_VERSION = f"model3_v4_16modes_{TOTAL_DIM}dims"
 
 
 def apply_mild_variation(img: np.ndarray, mode: int, seed: int) -> np.ndarray:
-    """Scale, affine, and white-balance lighting jitter without heavy occlusion."""
+    """Scale, affine, mild blur/contrast, and white-balance lighting jitter without heavy occlusion."""
     h, w = img.shape[:2]
     center = (w // 2, h // 2)
-    m = mode % 5
+    m = mode % 7
     if m == 0:
         ang = 4.5 if (seed % 2 == 0) else -4.5
         M = cv2.getRotationMatrix2D(center, ang, 1.0)
@@ -80,9 +80,24 @@ def apply_mild_variation(img: np.ndarray, mode: int, seed: int) -> np.ndarray:
             out[:, :, 2] *= 1.15
             out[:, :, 0] *= 0.88
         return np.clip(out, 0, 255).astype(np.uint8)
-    else:
+    elif m == 4:
         k = np.eye(3, dtype=np.float32) / 3.0
         return cv2.filter2D(img, -1, k)
+    elif m == 5:
+        # Mild blur + slight contrast compression (mimics soft telephoto/hazy GTSRB hard frames)
+        blurred = cv2.GaussianBlur(img, (3, 3), 0.9).astype(np.float32)
+        mean_val = float(np.mean(blurred))
+        out = 0.78 * blurred + 0.22 * mean_val
+        return np.clip(out, 0, 255).astype(np.uint8)
+    else:
+        # Slight perspective/tight crop + cool dusk tint (rescues real-world Class 0 & low-res)
+        dx, dy = max(1, int(w * 0.10)), max(1, int(h * 0.10))
+        crop = img[dy:h - dy, dx:w - dx]
+        base = cv2.resize(crop, (w, h), interpolation=cv2.INTER_LINEAR) if crop.size > 0 else img.copy()
+        out = base.astype(np.float32)
+        out[:, :, 0] *= 1.12
+        out[:, :, 2] *= 0.90
+        return np.clip(out * 0.88, 0, 255).astype(np.uint8)
 
 
 def apply_stress_variation(img: np.ndarray, mode: int, seed: int) -> np.ndarray:
@@ -152,7 +167,7 @@ def apply_stress_variation(img: np.ndarray, mode: int, seed: int) -> np.ndarray:
             out[:, int(w * rng.uniform(0.54, 0.64)):] = col
         return out
 
-    elif m == 5:  # Center/off-center box cutouts (gray, white, black, RED!) & polygon shards
+    elif m == 5:  # Center/off-center box cutouts & polygon shards
         out = img.copy()
         if seed % 4 != 3:
             f0 = rng.uniform(0.27, 0.34)
@@ -305,15 +320,15 @@ def _process_one_sample(item: Tuple[int, str, int]) -> Tuple[List, List]:
 
     mild_res, stress_res = [], []
     if label == 0:
-        for k in range(5):
+        for k in range(7):
             aug_m = apply_mild_variation(img, k, idx * 10 + k)
             mild_res.append((idx, extract_features_model3(preprocess_image(aug_m)), 0))
-        for k in range(10):
+        for k in range(12):
             aug_s = apply_stress_variation(img, (idx * 3 + k) % 16, idx * 100 + k)
             stress_res.append((idx, extract_features_model3(preprocess_image(aug_s)), 0))
     else:
-        if idx % 4 == 0:
-            aug_m = apply_mild_variation(img, (idx // 4) % 5, idx * 10)
+        if idx % 3 == 0:
+            aug_m = apply_mild_variation(img, (idx // 3) % 7, idx * 10)
             mild_res.append((idx, extract_features_model3(preprocess_image(aug_m)), label))
         if idx % 3 != 2:
             aug_s = apply_stress_variation(img, idx % 16, idx * 100)
@@ -330,9 +345,9 @@ def build_and_cache_augmented_dataset(force: bool = False):
             and payload.get("version") == AUG_VERSION
             and "X_mild" in payload
         ):
-            print(f"[AUG-CACHE] Found up-to-date Model 3 aug cache at: {AUG_CACHE_FILE}")
+            print(f"[AUG-CACHE] Found up-to-date Model 3 v4 aug cache at: {AUG_CACHE_FILE}")
             return payload
-        print("[AUG-CACHE] Rebuilding Model 3 16-mode dual-regime augmentation cache...")
+        print("[AUG-CACHE] Rebuilding Model 3 v4 16-mode dual-regime augmentation cache...")
 
     AUG_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
     _, y, meta = load_cached_dataset()
@@ -340,7 +355,7 @@ def build_and_cache_augmented_dataset(force: bool = False):
     total = len(filenames)
 
     print("=" * 80)
-    print(f"MODEL 3: GENERATING 16-MODE DUAL-REGIME AUGMENTATIONS ({TOTAL_DIM} DIMS)")
+    print(f"MODEL 3 v4: GENERATING DUAL-REGIME AUGMENTATIONS ({TOTAL_DIM} DIMS)")
     print("=" * 80)
 
     items = [(i, filenames[i], int(y[i])) for i in range(total)]

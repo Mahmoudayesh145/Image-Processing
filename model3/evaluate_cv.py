@@ -1,8 +1,8 @@
 """
 model3/evaluate_cv.py
 ================================================================================
-Leak-Free 5-Fold Stratified Group Cross-Validation Scoreboard for Model 3.
-Evaluates the complete 5-Branch Model 3 pipeline across 232 physical sign tracks.
+Leak-Free 5-Fold Stratified Group Cross-Validation Scoreboard for Upgraded Model 3.
+Evaluates the complete 7-Branch Model 3 v4 pipeline across 232 physical sign tracks.
 """
 
 import gc
@@ -12,6 +12,7 @@ import shutil
 import sys
 import tempfile
 import time
+import types
 from typing import List
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -27,11 +28,25 @@ import numpy as np
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score
 from sklearn.model_selection import StratifiedGroupKFold
 
+import features
+import preprocessing
+import model3
+model3.features = features
+model3.preprocessing = preprocessing
+sys.modules["model3.features"] = features
+sys.modules["model3.preprocessing"] = preprocessing
+
 from model3.augment_dataset import build_and_cache_augmented_dataset
 from model3.cache_dataset import load_cached_dataset
-from model3.features import DIGIT_DIM, PRIMARY_DIM, Model3DualSpecialistPipeline
+from features import (
+    PRIMARY_DIM,
+    Model3DualSpecialistPipeline,
+    build_digit01_matrix,
+)
 from model3.train_model import (
+    make_mlp_primary_specialist,
     make_primary_specialist,
+    make_speed12_specialist,
     make_speed_specialist,
     make_tree_primary_specialist,
     make_tree_speed_specialist,
@@ -66,7 +81,7 @@ def run_cv_evaluation():
 
     try:
         print("=" * 85)
-        print("MODEL 3: LEAK-FREE 5-FOLD STRATIFIED GROUP CROSS-VALIDATION (5-BRANCH)")
+        print("MODEL 3 v4: LEAK-FREE 5-FOLD STRATIFIED GROUP CV (7-BRANCH)")
         print("=" * 85)
 
         X, y, meta = load_cached_dataset()
@@ -93,8 +108,14 @@ def run_cv_evaluation():
             X_tr_B = np.vstack([X[tr_idx, :PRIMARY_DIM], X_stress[s_mask, :PRIMARY_DIM]])
             y_tr_B = np.hstack([y[tr_idx], y_stress[s_mask]])
             bB = make_primary_specialist(svm_c=10.0, svm_weight=1, lr_weight=1, soft_clip=6.0).fit(X_tr_B, y_tr_B)
-            bT = make_tree_primary_specialist(n_pca=96).fit(X_tr_B, y_tr_B)
             del X_tr_B, y_tr_B
+            gc.collect()
+
+            X_tr_all_p = np.vstack([X[tr_idx, :PRIMARY_DIM], X_mild[m_mask, :PRIMARY_DIM], X_stress[s_mask, :PRIMARY_DIM]])
+            y_tr_all = np.hstack([y[tr_idx], y_mild[m_mask], y_stress[s_mask]])
+            bT = make_tree_primary_specialist(n_pca=96).fit(X_tr_all_p, y_tr_all)
+            bM = make_mlp_primary_specialist().fit(X_tr_all_p, y_tr_all)
+            del X_tr_all_p, y_tr_all
             gc.collect()
 
             y_tr_o = y[tr_idx]
@@ -102,9 +123,9 @@ def run_cv_evaluation():
             m_m = (y_mild[m_mask] == 0) | (y_mild[m_mask] == 1)
             m_s = (y_stress[s_mask] == 0) | (y_stress[s_mask] == 1)
             X_tr_C = np.vstack([
-                X[tr_idx][m_o, PRIMARY_DIM:PRIMARY_DIM + DIGIT_DIM],
-                X_mild[m_mask][m_m, PRIMARY_DIM:PRIMARY_DIM + DIGIT_DIM],
-                X_stress[s_mask][m_s, PRIMARY_DIM:PRIMARY_DIM + DIGIT_DIM],
+                build_digit01_matrix(X[tr_idx][m_o]),
+                build_digit01_matrix(X_mild[m_mask][m_m]),
+                build_digit01_matrix(X_stress[s_mask][m_s]),
             ])
             y_tr_C = np.hstack([y_tr_o[m_o], y_mild[m_mask][m_m], y_stress[s_mask][m_s]])
             bC = make_speed_specialist(svm_c=8.0).fit(X_tr_C, y_tr_C)
@@ -112,17 +133,31 @@ def run_cv_evaluation():
             del X_tr_C, y_tr_C
             gc.collect()
 
+            m_o12 = (y_tr_o == 1) | (y_tr_o == 2)
+            m_m12 = (y_mild[m_mask] == 1) | (y_mild[m_mask] == 2)
+            m_s12 = (y_stress[s_mask] == 1) | (y_stress[s_mask] == 2)
+            X_tr_12 = np.vstack([X[tr_idx][m_o12], X_mild[m_mask][m_m12], X_stress[s_mask][m_s12]])
+            y_tr_12 = np.hstack([y_tr_o[m_o12], y_mild[m_mask][m_m12], y_stress[s_mask][m_s12]])
+            bS12 = make_speed12_specialist().fit(X_tr_12, y_tr_12)
+            del X_tr_12, y_tr_12
+            gc.collect()
+
             model = Model3DualSpecialistPipeline(
                 branch_digit=bA,
                 branch_weather=bB,
                 branch_tree=bT,
+                branch_mlp=bM,
                 branch_speed01=bC,
                 branch_speed_tree=bCT,
-                weights_digit=np.array([0.21428572] * 5, dtype=np.float32),
-                weight_tree=0.30,
-                speed_tree_weight=0.15,
-                speed_alpha=0.65,
-                speed_thresh=0.42,
+                branch_speed12=bS12,
+                weights_digit=np.array([0.25] * 5, dtype=np.float32),
+                weight_tree=0.28,
+                weight_mlp=0.20,
+                speed_tree_weight=0.35,
+                speed_alpha=0.68,
+                speed_thresh=0.48,
+                speed_gate_sum=0.35,
+                speed12_beta=0.35,
                 primary_dim=PRIMARY_DIM,
             )
             y_pred = model.predict(X[val_idx])
