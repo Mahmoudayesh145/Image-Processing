@@ -353,6 +353,7 @@ def preprocess_image(image_bgr: np.ndarray, use_localization: bool = False) -> D
         gamma = float(np.clip(np.log(0.47) / np.log(cur_m / 255.0), 0.32, 2.2))
         lum = np.clip(255.0 * np.power(lum / 255.0, gamma), 0, 255)
     norm_lum_64 = lum.astype(np.uint8)
+    norm_lum_64_clahe = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(4, 4)).apply(norm_lum_64)
     if contrast_spread < 110.0:
         norm_lum_64 = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(4, 4)).apply(norm_lum_64)
 
@@ -380,6 +381,7 @@ def preprocess_image(image_bgr: np.ndarray, use_localization: bool = False) -> D
         "inner_roi_v_hr": inner_v_64,
         "inner_roi_gray_hr": inner_gray_64,
         "norm_lum_64": norm_lum_64,
+        "norm_lum_64_clahe": norm_lum_64_clahe,
         "norm_inner_lum_32": norm_inner_lum_32,
         "loc_norm_32": loc_norm_32,
         "res64_col": res64_col,
