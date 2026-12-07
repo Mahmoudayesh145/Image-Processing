@@ -1,4 +1,4 @@
-"""Central Configuration for SuperFusion v2 Traffic Sign Recognition."""
+"""Central Configuration for Mockingbird Classical Traffic Sign Classifier."""
 
 from dataclasses import dataclass, field
 from typing import Dict, Tuple
@@ -19,6 +19,8 @@ CLASS_NAMES: Dict[int, str] = {
 
 @dataclass(frozen=True)
 class PipelineConfig:
+    """Single source of truth for preprocessing, features, training, and routing."""
+
     seed: int = SEED
     target_size: int = TARGET_SIZE
     fallback_class: int = FALLBACK_CLASS
@@ -59,7 +61,7 @@ class PipelineConfig:
     clahe_clip_limit: float = 3.0
     clahe_grid_size: int = 4
 
-    # View-C (Hema) 48x48 + inner 24x24 NORM_MINMAX parameters
+    # View-C (48x48 + inner 24x24 NORM_MINMAX) parameters
     vc_size: int = 48
     vc_clahe_clip: float = 2.5
     vc_clahe_grid: int = 4
@@ -73,42 +75,52 @@ class PipelineConfig:
         "B_C": 1.5,
         "B_D": 1.2,
         "B_E": 1.0,
-        "B_G": 1.8,
+        "B_G39": 1.8,
         "B_H": 1.0,
         "B_hp32": 1.2,
     })
     vb_hellinger_keys: Tuple[str, ...] = ("B_A", "B_A2", "B_C", "B_H", "B_hp32")
-    vb_semantic_keys: Tuple[str, ...] = ("B_C", "B_D", "B_E", "B_G", "B_Mce", "B_Mdt", "B_rad60")
+    vb_semantic_keys: Tuple[str, ...] = ("B_C", "B_D", "B_E", "B_G39", "B_Mce", "B_Mdt", "B_rad60")
 
-    # Pillar 2: Ayesh Upgraded 13-Group Primary Keys (3,998 dims)
+    # Pillar 2: Unified 17-Group Classical Feature Space (4,982 dims)
     ay_prim_keys: Tuple[str, ...] = (
         "A_hog48", "A_hog32", "A_colhist", "A_colratio", "A_shape", "A_edge",
         "B_A", "B_A2", "B_C", "B_D", "B_E", "B_hp32", "B_rad60",
+        "B_G39", "B_H", "B_Mce", "B_Mdt",
     )
-    ay_sem_keys: Tuple[str, ...] = ("A_colhist", "A_colratio", "A_shape", "A_edge", "B_C", "B_D", "B_E", "B_rad60")
-    ay_hog_keys: Tuple[str, ...] = ("A_hog48", "A_hog32", "B_A", "B_A2", "B_hp32")
+    ay_sem_keys: Tuple[str, ...] = (
+        "A_colhist", "A_colratio", "A_shape", "A_edge",
+        "B_C", "B_D", "B_E", "B_rad60", "B_G39", "B_Mce", "B_Mdt",
+    )
+    ay_hog_keys: Tuple[str, ...] = ("A_hog48", "A_hog32", "B_A", "B_A2", "B_hp32", "B_H")
     ay_soft_clip: float = 6.0
 
-    # Pillar 3: Hema View C Hellinger + PCA + LDA + Prototype Keys
+    # Pillar 3: View-C Hellinger + PCA + LDA + Prototype Keys
     vc_keys: Tuple[str, ...] = ("C_hog48", "C_hog24", "C_col", "C_sem", "C_hogL", "C_digit")
     vc_inner_tail_keys: Tuple[str, ...] = ("C_hog24", "C_sem", "C_hogL", "C_digit")
     vc_pca_full_dim: int = 560
     vc_pca_inner_dim: int = 340
 
-    # Dual-Regime Augmentation settings (strictly Training-Set fold isolated)
-    c0_mild_per_img: int = 5
-    other_mild_stride: int = 4
-    c0_stress_per_img: int = 8
-    other_stress_stride: int = 2
+    # Stage-2 Binary '20 vs 30' Equalized Feature Space (5,071 dims)
+    ay01_keys: Tuple[str, ...] = (
+        "A_dig32", "A_digL16", "A_dig_geom", "B_hp32", "B_hpL16", "B_hp_geom",
+        "B_adap_hog", "B_adap_geom", "B_Mdt", "B_G39",
+    )
+    ay01_boosts: Tuple[float, ...] = (0.8, 0.9, 1.0, 1.0, 1.3, 1.3, 1.3, 1.2, 1.2, 0.9)
+
+    # Dual-Regime Augmentation counts (strictly Training-Set fold isolated)
+    c0_mild_per_img: int = 6
+    other_mild_stride: int = 3
+    c0_stress_per_img: int = 10
+    other_stress_mod: int = 3  # keep idx % 3 != 2 (67% of non-C0 images)
 
     # Classifier hyperparameters
     vb_svm_c: float = 10.0
     ay_svm_c: float = 10.0
-    ay_lr_c: float = 5.0
+    ay_lr_c: float = 3.0
     vc_svm_c: float = 14.0
-    vc_poly_c: float = 5.0
-    et_estimators: int = 320
-    et_max_depth: int = 20
+    et_estimators: int = 240
+    et_max_depth: int = 18
     hgb_max_iter: int = 260
     hgb_lr: float = 0.05
 
@@ -116,18 +128,18 @@ class PipelineConfig:
     sp01_vb_c: float = 2.0
     sp01_ay_c: float = 8.0
     sp01_vc_c: float = 7.0
-    sp01_alpha: float = 0.70
-    sp01_thresh: float = 0.425
+    sp01_alpha: float = 0.75
+    sp01_thresh: float = 0.46
     sp01_trig_p0: float = 0.28
 
     sp12_vb_c: float = 5.0
     sp12_vc_c: float = 9.0
-    sp12_beta: float = 0.30
+    sp12_beta: float = 0.15
     sp12_gate_margin: float = 0.25
 
-    # Stacker & Stage-1 Fusion
+    # Stage-1 Meta-Stacker Fusion (low weight preserves out-of-domain robustness)
     meta_stacker_c: float = 0.5
-    hybrid_stack_weight: float = 0.10
+    hybrid_stack_weight: float = 0.00
 
     # Confidence-Gated Border-Replicate TTA
     tta_conf_thresh: float = 0.85

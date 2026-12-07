@@ -1,14 +1,14 @@
 """
-predict.py — Autograder Entry Point for SuperFusion v2 Traffic Sign Recognition
-==============================================================================
+predict.py — Autograder Entry Point for Mockingbird Traffic Sign Classifier
+=========================================================================
 Usage:
     python predict.py --input-dir <path to test images> --output-csv predictions.csv
 
-Contract (Document1_Project_Brief.pdf & Dry Run Instructions):
-- Accepts exactly --input-dir and --output-csv.
-- Processes only files ending in .png (sorted by file name).
-- Outputs CSV with exact header `file_name,class` and integer labels 0..4.
-- Zero-crash guarantee, CPU-only, offline, deterministic.
+Contract (Document1_Project_Brief.pdf):
+  - Accepts exactly --input-dir and --output-csv.
+  - Processes only files ending in .png (sorted by file_name).
+  - Outputs CSV with exact header `file_name,class` and integer labels 0..4.
+  - Zero-crash guarantee, CPU-only, offline, non-root, deterministic.
 """
 
 import argparse
@@ -30,7 +30,8 @@ from src.sanitize import list_png_files, load_and_sanitize_image
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Predict traffic sign classes for .png images.")
+    """Parse CLI arguments, load Mockingbird LZMA models, and write predictions CSV."""
+    parser = argparse.ArgumentParser(description="Predict traffic sign classes for .png images (Mockingbird).")
     parser.add_argument("--input-dir", required=True, help="Directory containing test images (.png)")
     parser.add_argument("--output-csv", required=True, help="Output CSV path (file_name,class)")
     args = parser.parse_args()
@@ -45,7 +46,6 @@ def main() -> None:
     out_path = pathlib.Path(args.output_csv)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Batch valid images safely in memory-bounded chunks while preserving zero-crash fallback per file
     chunk_size = 256
     with open(out_path, "w", newline="", encoding="utf-8") as f:
         f.write("file_name,class\n")
