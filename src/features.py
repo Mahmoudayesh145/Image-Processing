@@ -1,18 +1,20 @@
 """
-Unified Multi-View Classical Feature Extraction (Mockingbird)
-===========================================================
+Unified Multi-View Classical Feature Extraction (Athena)
+======================================================
 Every feature group lives in a small, single-purpose function, producing a
-100% OpenCV 4+5 & scikit-image safe dictionary covering 3 orthogonal views:
-  1. View B (64x64 Normalized Luminance + High-Pass + Adaptive Digits + Inner12 Chromaticity)
-  2. View A (48x48 & 32x32 Dark-Lifted Noise-Aware Buffers)
-  3. View C (48x48 & Inner 24x24 NORM_MINMAX Hellinger Buffers)
+100% OpenCV 4+5 & scikit-image safe dictionary covering 4 orthogonal views + plug-in hooks:
+  1. View B  (64x64 Normalized Luminance + High-Pass + Adaptive Digits + Inner12 Chromaticity)
+  2. View A  (48x48 & 32x32 Dark-Lifted Noise-Aware Buffers)
+  3. View C  (48x48 & Inner 24x24 NORM_MINMAX Hellinger Buffers)
+  4. View P4 (Multi-Scale Retinex + Local-Z + Anti-Glare Chroma + Gabor + Polar-DT + ULBP + Ring-Aligned)
+  5. CUSTOM_FEATURE_HOOKS: register new extractor callables cleanly for Dec 12 extensions.
 """
 
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 import cv2
 import numpy as np
-from skimage.feature import hog
+from skimage.feature import hog, local_binary_pattern
 
 from src.config import PipelineConfig
 from src.preprocess import (
@@ -20,9 +22,13 @@ from src.preprocess import (
     prepare_view_a,
     prepare_view_b,
     prepare_view_c,
+    prepare_view_p4,
     strict_clean_occlusions,
 )
 from src.quality import compute_noise_sigma, compute_raw_quality
+
+# Registry of custom feature group extractors: fn(img_sanitized_bgr, views_dict) -> 1D float32 array
+CUSTOM_FEATURE_HOOKS: Dict[str, Callable[[np.ndarray, Dict[str, Dict[str, np.ndarray]]], np.ndarray]] = {}
 
 
 _Y64, _X64 = np.ogrid[:64, :64]
@@ -56,6 +62,20 @@ _M_TOP_APEX = np.zeros((64, 64), dtype=bool); _M_TOP_APEX[6:18, 24:40] = True
 _M_MID_SIDES = np.zeros((64, 64), dtype=bool); _M_MID_SIDES[24:40, 4:14] = True; _M_MID_SIDES[24:40, 50:60] = True
 _M_TOP_CORN = np.zeros((64, 64), dtype=bool); _M_TOP_CORN[2:18, 2:16] = True; _M_TOP_CORN[2:18, 48:62] = True
 _M_BOT_CORN = np.zeros((64, 64), dtype=bool); _M_BOT_CORN[46:62, 2:16] = True; _M_BOT_CORN[46:62, 48:62] = True
+
+_THETA_P4 = np.linspace(0, 2 * np.pi, 36, endpoint=False, dtype=np.float32)
+_RADII_P4 = np.linspace(0.15, 0.92, 8, dtype=np.float32)
+_POLAR_X_P4 = (31.5 + 31.5 * np.outer(_RADII_P4, np.cos(_THETA_P4))).astype(np.float32)
+_POLAR_Y_P4 = (31.5 + 31.5 * np.outer(_RADII_P4, np.sin(_THETA_P4))).astype(np.float32)
+_CORNERS_P4 = np.zeros((64, 64), dtype=bool)
+_CORNERS_P4[:7, :7] = _CORNERS_P4[:7, -7:] = _CORNERS_P4[-7:, :7] = _CORNERS_P4[-7:, -7:] = True
+
+_GABOR_BANK_P4 = []
+for _lam in (3.5, 6.0, 10.0):
+    for _th in (0.0, np.pi / 4.0, np.pi / 2.0, 3.0 * np.pi / 4.0):
+        _gk = cv2.getGaborKernel((11, 11), sigma=0.5 * _lam, theta=_th, lambd=_lam, gamma=0.65, psi=0.0, ktype=cv2.CV_32F)
+        _gk -= float(np.mean(_gk))
+        _GABOR_BANK_P4.append((_gk / (float(np.sum(np.abs(_gk))) + 1e-6)).astype(np.float32))
 
 
 def hog_features(img: np.ndarray, cell_px: int = 8) -> np.ndarray:
@@ -571,8 +591,146 @@ def extract_view_c_all(vc: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
     }
 
 
+def extract_p4_retinex_zloc(msr_u8: np.ndarray, zloc_u8: np.ndarray) -> np.ndarray:
+    """Multi-Scale Retinex + Local-Z HOG pyramid & 10x10 central polarity grid (2,224 dims)."""
+    msr48 = cv2.resize(msr_u8, (48, 48), interpolation=cv2.INTER_AREA)
+    z48 = cv2.resize(zloc_u8, (48, 48), interpolation=cv2.INTER_AREA)
+    z_in32 = cv2.resize(zloc_u8[12:52, 12:52], (32, 32), interpolation=cv2.INTER_AREA)
+    z_grid = (cv2.resize(zloc_u8[10:54, 10:54], (10, 10), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0).ravel()
+    return np.concatenate([
+        hog_features(msr48, cell_px=8),
+        hog_features(z48, cell_px=8),
+        hog_features(z_in32, cell_px=8),
+        z_grid,
+    ]).astype(np.float32)
+
+
+def extract_p4_antiglare_chroma(bgr64: np.ndarray, zloc_u8: np.ndarray) -> np.ndarray:
+    """Corner-subtracted, MAD-normalized opponent color cues & opponent (B-R) HOG (460 dims)."""
+    f = bgr64.astype(np.float32)
+    b, g, r = f[:, :, 0], f[:, :, 1], f[:, :, 2]
+    denom = b + g + r + 24.0
+    opp_rb = (b - r) / denom
+    opp_rg = (r - g) / denom
+    opp_yb = (2.0 * b - r - g) / denom
+
+    feats: List[np.ndarray] = []
+    for ch in (opp_rb, opp_rg, opp_yb):
+        rel = ch - float(np.median(ch[_CORNERS_P4]))
+        mad = float(np.percentile(np.abs(rel - np.median(rel)), 90)) + 0.015
+        norm = np.clip(rel / mad, -3.5, 3.5)
+        feats.append(cv2.resize(norm, (6, 6), interpolation=cv2.INTER_AREA).ravel())
+        feats.append(np.array([
+            float(np.mean(norm[_R64 < 0.28])),
+            float(np.mean(norm[(_R64 >= 0.28) & (_R64 < 0.56)])),
+            float(np.mean(norm[(_R64 >= 0.56) & (_R64 < 0.90)])),
+            float(np.mean(norm[(_R64 < 0.55) & (_X64 < 31.5)])),
+            float(np.mean(norm[(_R64 < 0.55) & (_X64 >= 31.5)])),
+            float(np.mean(norm[(_R64 < 0.55) & (_Y64 < 31.5)])),
+            float(np.mean(norm[(_R64 < 0.55) & (_Y64 >= 31.5)])),
+            float(np.mean(norm[16:48, 26:38])) - float(np.mean(norm[16:48, 12:24])),
+        ], dtype=np.float32))
+
+    rb_rel = opp_rb - float(np.median(opp_rb[_CORNERS_P4]))
+    rb_mad = float(np.percentile(np.abs(rb_rel - np.median(rb_rel)), 90)) + 0.015
+    rb_u8 = np.clip((rb_rel / rb_mad + 3.0) * (255.0 / 6.0), 0, 255).astype(np.uint8)
+    zf = zloc_u8.astype(np.float32) / 255.0
+    pol = np.array([
+        float(np.mean(zf[_R64 < 0.25])) - float(np.mean(zf[(_R64 >= 0.25) & (_R64 < 0.58)])),
+        float(np.mean(zf[14:50, 27:37])) - float(np.mean(zf[14:50, 14:26])),
+        float(np.mean(zf[14:50, 27:37])) - float(np.mean(zf[14:50, 38:50])),
+        float(np.mean(zf[24:46, 12:30])) - float(np.mean(zf[24:46, 34:52])),
+    ], dtype=np.float32)
+    feats.append(hog_features(cv2.resize(rb_u8, (32, 32), interpolation=cv2.INTER_AREA), cell_px=8))
+    feats.append(pol)
+    return np.concatenate(feats).astype(np.float32)
+
+
+def extract_p4_gabor_bank(zloc_u8: np.ndarray) -> np.ndarray:
+    """12-filter multi-scale orientation Gabor stroke response over 4x4 grid (220 dims)."""
+    zf = zloc_u8.astype(np.float32) / 255.0
+    out: List[np.ndarray] = []
+    orient_e = np.zeros(4, dtype=np.float32)
+    for idx, kern in enumerate(_GABOR_BANK_P4):
+        resp = np.abs(cv2.filter2D(zf, cv2.CV_32F, kern))
+        core = resp[12:52, 12:52]
+        out.append(cv2.resize(resp, (4, 4), interpolation=cv2.INTER_AREA).ravel())
+        out.append(np.array([float(np.mean(core)), float(np.std(core))], dtype=np.float32))
+        orient_e[idx % 4] += float(np.mean(core))
+    orient_e = orient_e / max(float(np.sum(orient_e)), 1e-6)
+    out.append(orient_e)
+    return np.concatenate(out).astype(np.float32)
+
+
+def extract_p4_polar_and_dt(zloc_u8: np.ndarray) -> np.ndarray:
+    """Polar angular FFT harmonics & Euclidean Edge Distance Transform (256 dims)."""
+    polar = cv2.remap(zloc_u8.astype(np.float32) / 255.0, _POLAR_X_P4, _POLAR_Y_P4, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    outer_w, inner_w = polar[5:, :].mean(axis=0), polar[1:5, :].mean(axis=0)
+    fft_out = np.abs(np.fft.rfft(outer_w - np.mean(outer_w)))[1:9]
+    fft_in = np.abs(np.fft.rfft(inner_w - np.mean(inner_w)))[1:9]
+    edges = cv2.Canny(zloc_u8, 60, 150)
+    dt_norm = np.clip(cv2.distanceTransform(255 - edges, cv2.DIST_L2, 3) / 12.0, 0.0, 1.0)
+    return np.concatenate([
+        fft_out,
+        fft_in,
+        cv2.resize(polar, (12, 4), interpolation=cv2.INTER_AREA).ravel(),
+        cv2.resize(dt_norm, (8, 8), interpolation=cv2.INTER_AREA).ravel(),
+        cv2.resize(edges.astype(np.float32) / 255.0, (8, 8), interpolation=cv2.INTER_AREA).ravel(),
+        cv2.resize(dt_norm[12:52, 12:52], (8, 8), interpolation=cv2.INTER_AREA).ravel(),
+    ]).astype(np.float32)
+
+
+def extract_p4_ulbp(zloc_u8: np.ndarray) -> np.ndarray:
+    """Illumination-invariant Uniform LBP at R=1 & inner R=2 over 4x4 grids (320 dims)."""
+    lbp1 = local_binary_pattern(cv2.resize(zloc_u8, (48, 48), interpolation=cv2.INTER_AREA), P=8, R=1, method="uniform").astype(np.int32)
+    lbp2 = local_binary_pattern(cv2.resize(zloc_u8[10:54, 10:54], (40, 40), interpolation=cv2.INTER_AREA), P=8, R=2, method="uniform").astype(np.int32)
+    feats: List[np.ndarray] = []
+    for lbp, sz in ((lbp1, 48), (lbp2, 40)):
+        step = sz // 4
+        for r in range(4):
+            for c in range(4):
+                patch = lbp[r * step:(r + 1) * step, c * step:(c + 1) * step].ravel()
+                h = np.bincount(np.clip(patch, 0, 9), minlength=10).astype(np.float32)
+                feats.append(h / max(float(h.sum()), 1.0))
+    return np.concatenate(feats).astype(np.float32)
+
+
+def extract_p4_ring_aligned_hog(bgr64: np.ndarray, zloc_u8: np.ndarray) -> np.ndarray:
+    """Chromatic-ring + gradient centroid alignment tight crop HOG & grid (964 dims)."""
+    f = bgr64.astype(np.float32)
+    chroma = np.abs(f[:, :, 2] - f[:, :, 1]) + np.abs(f[:, :, 0] - f[:, :, 2])
+    gx = cv2.Sobel(zloc_u8, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(zloc_u8, cv2.CV_32F, 0, 1, ksize=3)
+    grad = np.sqrt(gx * gx + gy * gy)
+    sal = (chroma / max(float(np.max(chroma)), 1.0)) * 0.6 + (grad / max(float(np.max(grad)), 1.0)) * 0.4
+    w_map = np.where((_R64 >= 0.35) & (_R64 <= 0.92), sal, 0.0)
+    tot = float(np.sum(w_map))
+    if tot > 1e-4:
+        dx = float(np.clip(float(np.sum(_X64 * w_map)) / tot - 31.5, -7.0, 7.0))
+        dy = float(np.clip(float(np.sum(_Y64 * w_map)) / tot - 31.5, -7.0, 7.0))
+    else:
+        dx, dy = 0.0, 0.0
+    z_shift = cv2.warpAffine(zloc_u8, np.float32([[1.0, 0.0, -dx], [0.0, 1.0, -dy]]), (64, 64), borderMode=cv2.BORDER_REPLICATE)
+    z_tight = cv2.resize(z_shift[6:58, 6:58], (48, 48), interpolation=cv2.INTER_AREA)
+    g_t = (cv2.resize(z_shift[10:54, 10:54], (8, 8), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0).ravel()
+    return np.concatenate([hog_features(z_tight, cell_px=8), g_t]).astype(np.float32)
+
+
+def extract_view_p4_all(vp4: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
+    """Extract all 6 View P4 Peregrine Retinex/Chroma/Gabor/Polar-DT/ULBP/Ring feature groups."""
+    bgr64, msr_u8, zloc_u8 = vp4["bgr64"], vp4["msr_u8"], vp4["zloc_u8"]
+    return {
+        "F1_ret_z": extract_p4_retinex_zloc(msr_u8, zloc_u8),
+        "F2_chroma": extract_p4_antiglare_chroma(bgr64, zloc_u8),
+        "F3_gabor": extract_p4_gabor_bank(zloc_u8),
+        "F4_pol_dt": extract_p4_polar_and_dt(zloc_u8),
+        "F5_ulbp": extract_p4_ulbp(zloc_u8),
+        "F7_ring": extract_p4_ring_aligned_hog(bgr64, zloc_u8),
+    }
+
+
 def extract_all_features(img_bgr: np.ndarray, spread_thresh: float, cfg: PipelineConfig) -> Dict[str, np.ndarray]:
-    """Run all three orthogonal preprocessing views and extract clean float32 feature groups."""
+    """Run all four orthogonal preprocessing views and extract clean float32 feature groups."""
     img_san = clean_sensor_artifacts(img_bgr, cfg)
     raw_q = compute_raw_quality(img_san)
     sigma_noise = compute_noise_sigma(cv2.cvtColor(img_san, cv2.COLOR_BGR2GRAY))
@@ -580,11 +738,17 @@ def extract_all_features(img_bgr: np.ndarray, spread_thresh: float, cfg: Pipelin
     vb = prepare_view_b(strict_clean_occlusions(img_san, cfg), float(raw_q[2]), spread_thresh, sigma_noise, cfg)
     va = prepare_view_a(img_san, float(raw_q[0]), float(raw_q[2]), float(np.exp(float(raw_q[3]))), sigma_noise, cfg)
     vc = prepare_view_c(img_san, cfg)
+    vp4 = prepare_view_p4(img_san)
 
     out: Dict[str, np.ndarray] = {}
     out.update(extract_view_b_all(vb, raw_q))
     out.update(extract_view_a_all(va))
     out.update(extract_view_c_all(vc))
+    out.update(extract_view_p4_all(vp4))
+    if CUSTOM_FEATURE_HOOKS:
+        views = {"vb": vb, "va": va, "vc": vc, "vp4": vp4}
+        for name, hook_fn in CUSTOM_FEATURE_HOOKS.items():
+            out[name] = np.asarray(hook_fn(img_san, views), dtype=np.float32).ravel()
     for k in list(out.keys()):
         out[k] = np.nan_to_num(out[k].astype(np.float32), nan=0.0, posinf=0.0, neginf=0.0)
     return out

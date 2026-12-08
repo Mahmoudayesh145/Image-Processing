@@ -1,1 +1,1 @@
-"""SuperFusion v2 Traffic Sign Recognition Package."""
+"""Athena Extensible Classical Traffic Sign Recognition Package."""

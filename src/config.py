@@ -1,4 +1,4 @@
-"""Central Configuration for Mockingbird Classical Traffic Sign Classifier."""
+"""Central Configuration for Athena Extensible Classical Traffic Sign Classifier."""
 
 from dataclasses import dataclass, field
 from typing import Dict, Tuple
@@ -11,7 +11,7 @@ TARGET_SIZE: int = 64
 CLASS_NAMES: Dict[int, str] = {
     0: "Speed Limit 20",
     1: "Speed Limit 30",
-    2: "No Heavy Trucks",
+    2: "No Passing",
     3: "Priority at Intersection",
     4: "Go Straight",
 }
@@ -108,11 +108,32 @@ class PipelineConfig:
     )
     ay01_boosts: Tuple[float, ...] = (0.8, 0.9, 1.0, 1.0, 1.3, 1.3, 1.3, 1.2, 1.2, 0.9)
 
+    # Pillar 4: Athena Retinex + Local-Z + Anti-Glare Chroma + Gabor + Polar-DT + ULBP + Ring-Aligned
+    p4_new_keys: Tuple[str, ...] = (
+        "F1_ret_z", "F2_chroma", "F3_gabor", "F4_pol_dt", "F5_ulbp", "F7_ring",
+    )
+    p4_rcr_keys: Tuple[str, ...] = ("F1_ret_z", "F2_chroma", "F7_ring")
+    p4_sem_keys: Tuple[str, ...] = (
+        "A_colhist", "A_colratio", "A_shape", "A_edge",
+        "B_C", "B_D", "B_E", "B_rad60", "B_G39", "B_Mce", "B_Mdt",
+        "C_sem", "C_col", "B_in12_prof", "F2_chroma", "F3_gabor", "F4_pol_dt",
+    )
+    p4_hog_keys: Tuple[str, ...] = (
+        "A_hog48", "A_hog32", "B_A", "B_A2", "B_hp32", "B_H",
+        "C_hog48", "C_hog24", "B_in12_hog", "F1_ret_z", "F5_ulbp", "F7_ring",
+    )
+    p4_pca_dim: int = 256
+    p4_comb_new_boost: float = 1.25
+    p4_svm_c: float = 8.0
+    p4_lr_c: float = 3.0
+    p4_lsvc_c: float = 1.5
+
     # Dual-Regime Augmentation counts (strictly Training-Set fold isolated)
     c0_mild_per_img: int = 6
     other_mild_stride: int = 3
     c0_stress_per_img: int = 10
     other_stress_mod: int = 3  # keep idx % 3 != 2 (67% of non-C0 images)
+    p4_target_c0_rep: int = 2
 
     # Classifier hyperparameters
     vb_svm_c: float = 10.0
@@ -134,15 +155,35 @@ class PipelineConfig:
 
     sp12_vb_c: float = 5.0
     sp12_vc_c: float = 9.0
-    sp12_beta: float = 0.15
+    sp12_beta: float = 0.07
     sp12_gate_margin: float = 0.25
+
+    sp42_svm_c: float = 6.0
+    sp42_lr_c: float = 3.0
+    sp42_beta: float = 0.35
+    sp42_gate_margin: float = 0.40
 
     # Stage-1 Meta-Stacker Fusion (low weight preserves out-of-domain robustness)
     meta_stacker_c: float = 0.5
     hybrid_stack_weight: float = 0.00
 
-    # Confidence-Gated Border-Replicate TTA
+    # Confidence-Gated Border-Replicate TTA & N-Class Extensibility Hooks
     tta_conf_thresh: float = 0.85
     tta_margin_01: float = 0.40
     tta_margin_12: float = 0.28
-    tta_weights: Tuple[float, float, float, float, float] = (0.48, 0.15, 0.13, 0.12, 0.12)
+    tta_weights: Tuple[float, float, float, float, float] = (0.44, 0.16, 0.14, 0.13, 0.13)
+    tta_trigger_pairs: Tuple[Tuple[int, int, float], ...] = ((0, 1, 0.40), (1, 2, 0.28), (2, 4, 0.40))
+
+    # 2-Hour Extension & Multi-Class Plug-in Controls (all defaults preserve Phase-1 weights)
+    model_prefix: str = "athena"
+    allowed_extensions: Tuple[str, ...] = (".png",)
+    symmetric_classes: Tuple[int, ...] = (3, 4)
+    rare_class_ratio: float = 0.35
+    extra_rare_classes: Tuple[int, ...] = ()
+    train_profile: str = "full"  # "full" (RBF-SVM flagship) | "fast" (<4 min 2-hour extension)
+    nystroem_components: int = 650
+    custom_feature_keys: Tuple[str, ...] = ()
+    extra_pair_specialists: Tuple[Tuple[int, int, float, float], ...] = ()  # (neg_cls, pos_cls, gate_margin, beta)
+    class_prior_multipliers: Tuple[float, ...] = ()
+    unknown_conf_thresh: float = 0.0
+    unknown_label: int = -1

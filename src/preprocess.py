@@ -289,6 +289,30 @@ def prepare_view_c(img_sanitized: np.ndarray, cfg: PipelineConfig) -> Dict[str, 
     }
 
 
+def prepare_view_p4(img_sanitized: np.ndarray) -> Dict[str, np.ndarray]:
+    """Produce 64x64 BGR, Multi-Scale Retinex, and Local-Z gain-normalized buffers (View P4)."""
+    h, w = img_sanitized.shape[:2]
+    interp = cv2.INTER_AREA if (h >= 64 and w >= 64) else cv2.INTER_LINEAR
+    bgr64 = cv2.resize(img_sanitized, (64, 64), interpolation=interp)
+    g64 = cv2.cvtColor(bgr64, cv2.COLOR_BGR2GRAY).astype(np.float32)
+
+    log_g = np.log(g64 + 4.0)
+    msr = (
+        (log_g - cv2.GaussianBlur(log_g, (0, 0), 2.5))
+        + (log_g - cv2.GaussianBlur(log_g, (0, 0), 6.0))
+        + (log_g - cv2.GaussianBlur(log_g, (0, 0), 14.0))
+    ) / 3.0
+    p_lo, p_hi = np.percentile(msr, (2.0, 98.0))
+    msr_u8 = np.clip((msr - p_lo) * (255.0 / max(p_hi - p_lo, 1e-4)), 0, 255).astype(np.uint8)
+
+    mu = cv2.GaussianBlur(g64, (13, 13), 4.0)
+    var = cv2.GaussianBlur((g64 - mu) ** 2, (13, 13), 4.0)
+    sd = np.sqrt(np.maximum(var, 0.0) + 9.0)
+    zloc = np.clip((g64 - mu) / sd, -3.0, 3.0)
+    zloc_u8 = np.clip((zloc + 3.0) * (255.0 / 6.0), 0, 255).astype(np.uint8)
+    return {"bgr64": bgr64, "msr_u8": msr_u8, "zloc_u8": zloc_u8}
+
+
 def generate_tta_views(img_bgr: np.ndarray) -> List[np.ndarray]:
     """Generate 4 deterministic BORDER_REPLICATE TTA views (crop, sharpen, +/-3% x-shift)."""
     h, w = img_bgr.shape[:2]

@@ -1,17 +1,15 @@
 """
-Dual-Regime Physical Augmentation Generator (Mockingbird)
-=========================================================
-Strictly isolated to active Training-Set folds:
+Dual-Regime Physical Augmentation Generator (Athena)
+====================================================
+Strictly isolated to active Training-Set folds, with N-class dynamic balancing:
   - Pool M (7 mild modes): affine/scale/crop/padding, color cast, motion blur,
     mild Gaussian blur + contrast compression (m=5), and tight-crop cool dusk (m=6),
-    plus safe horizontal flip on symmetric classes 3 and 4.
-  - Pool S (16 physical street/sensor stress modes): perspective tilt, foliage,
-    foliage+blur, urban poles/walls, half-barriers, box/poly cutouts, dual quadrants/slashes,
-    graffiti+stickers, dark dusk, backlight+flare, headlight bloom/bokeh, storm rain,
-    fog/snow slush, mud grime, motion blur+ISO noise, scanlines+S&P / low-res pixelation.
+    plus config-driven horizontal flip on symmetric classes.
+  - Pool S (16 physical street/sensor stress modes + optional plug-in hooks).
+  - Pool T (5 targeted Bokeh/UltraDark/Haze stress modes).
 """
 
-from typing import Dict, List, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -19,6 +17,9 @@ from joblib import Parallel, delayed
 
 from src.config import PipelineConfig
 from src.features import extract_all_features
+
+# Plug-in registry for adding extra domain corruptions without touching core loops
+EXTRA_STRESS_FNS: Dict[str, Callable[[np.ndarray, np.random.Generator], np.ndarray]] = {}
 
 
 STRESS_NAMES: Tuple[str, ...] = (
@@ -41,7 +42,13 @@ STRESS_NAMES: Tuple[str, ...] = (
 )
 
 
-def apply_mild_variation(img_bgr: np.ndarray, mode: int, seed: int, label: int = -1) -> np.ndarray:
+def apply_mild_variation(
+    img_bgr: np.ndarray,
+    mode: int,
+    seed: int,
+    label: int = -1,
+    symmetric_classes: Iterable[int] = (3, 4),
+) -> np.ndarray:
     """Apply label-preserving geometric, blur/haze compression, or cool/warm tint jitter."""
     rng = np.random.default_rng(seed)
     h, w = img_bgr.shape[:2]
@@ -85,7 +92,7 @@ def apply_mild_variation(img_bgr: np.ndarray, mode: int, seed: int, label: int =
         buf[:, :, 2] *= 0.90
         out = np.clip(buf * 0.88, 0, 255).astype(np.uint8)
 
-    if label in (3, 4) and (seed % 5 == 0):
+    if label in set(symmetric_classes) and (seed % 5 == 0):
         out = cv2.flip(out, 1)
     return out
 
@@ -274,48 +281,179 @@ def apply_stress_variation(img_bgr: np.ndarray, mode: int, seed: int) -> np.ndar
     return cv2.resize(cv2.resize(img_bgr, (sz, sz), interpolation=cv2.INTER_AREA), (w, h), interpolation=cv2.INTER_NEAREST)
 
 
+def identify_rare_classes(labels: np.ndarray, rare_ratio: float = 0.35, extra_rare: Iterable[int] = ()) -> set:
+    """Detect minority classes dynamically for balanced mild/stress oversampling."""
+    vals, cnts = np.unique(labels, return_counts=True)
+    rare = set(int(c) for c in extra_rare)
+    if len(cnts) > 0:
+        max_cnt = int(np.max(cnts))
+        rare.update(int(c) for c, n in zip(vals, cnts) if int(n) < rare_ratio * max_cnt)
+    return rare
+
+
+def _majority_class(labels: np.ndarray) -> int:
+    vals, cnts = np.unique(labels, return_counts=True)
+    return int(vals[int(np.argmax(cnts))]) if len(vals) > 0 else 1
+
+
 def generate_dual_regime_aug_branches(
     images: List[np.ndarray],
     labels: np.ndarray,
     spread_thresh: float,
     cfg: PipelineConfig,
+    indices: Optional[Iterable[int]] = None,
+    rare_classes: Optional[set] = None,
 ) -> Tuple[Dict[str, np.ndarray], np.ndarray, np.ndarray, Dict[str, np.ndarray], np.ndarray, np.ndarray]:
-    """Generate Pool M (mild) and Pool S (16-stress) features retaining parent track indices."""
+    """Generate Pool M (mild) and Pool S (16-stress) features dynamically across any N classes."""
+    sym_classes = tuple(getattr(cfg, "symmetric_classes", (3, 4)))
+    if rare_classes is None:
+        rare_classes = identify_rare_classes(
+            labels,
+            getattr(cfg, "rare_class_ratio", 0.35),
+            getattr(cfg, "extra_rare_classes", ()),
+        )
+    idx_list = list(range(len(images))) if indices is None else [int(i) for i in indices]
+
     mild_tasks: List[Tuple[int, int, int]] = []
     stress_tasks: List[Tuple[int, int, int]] = []
 
-    for idx, lbl in enumerate(labels):
-        c = int(lbl)
-        if c == 0:
+    n_stress_modes = 16 + len(EXTRA_STRESS_FNS)
+    extra_fns = list(EXTRA_STRESS_FNS.values())
+
+    for idx in idx_list:
+        c = int(labels[idx])
+        if c in rare_classes:
             for k in range(cfg.c0_mild_per_img):
                 mild_tasks.append((idx, k, 50000 + idx * 10 + k))
             for k in range(cfg.c0_stress_per_img):
-                stress_tasks.append((idx, (idx * 3 + k) % 16, 90000 + idx * 20 + k))
+                stress_tasks.append((idx, (idx * 3 + k) % n_stress_modes, 90000 + idx * 20 + k))
         else:
             if idx % cfg.other_mild_stride == 0:
                 mild_tasks.append((idx, (idx // cfg.other_mild_stride) % 7, 50000 + idx * 10))
             if idx % cfg.other_stress_mod != 2:
-                stress_tasks.append((idx, idx % 16, 90000 + idx * 20))
+                stress_tasks.append((idx, idx % n_stress_modes, 90000 + idx * 20))
 
     def _run_mild(task: Tuple[int, int, int]):
         cv2.setNumThreads(1)
         oi, md, sd = task
-        return extract_all_features(apply_mild_variation(images[oi], md, sd, label=int(labels[oi])), spread_thresh, cfg)
+        aug = apply_mild_variation(images[oi], md, sd, label=int(labels[oi]), symmetric_classes=sym_classes)
+        return extract_all_features(aug, spread_thresh, cfg)
 
     def _run_stress(task: Tuple[int, int, int]):
         cv2.setNumThreads(1)
         oi, md, sd = task
-        return extract_all_features(apply_stress_variation(images[oi], md, sd), spread_thresh, cfg)
+        if md < 16:
+            aug = apply_stress_variation(images[oi], md, sd)
+        else:
+            aug = extra_fns[md - 16](images[oi], np.random.default_rng(sd))
+        return extract_all_features(aug, spread_thresh, cfg)
 
     res_m = Parallel(n_jobs=6, batch_size=32)(delayed(_run_mild)(t) for t in mild_tasks)
     res_s = Parallel(n_jobs=6, batch_size=32)(delayed(_run_stress)(t) for t in stress_tasks)
 
-    keys = list(res_m[0].keys())
-    br_mild = {k: np.array([it[k] for it in res_m], dtype=np.float32) for k in keys}
+    keys = list(res_m[0].keys()) if res_m else (list(res_s[0].keys()) if res_s else [])
+    br_mild = {k: np.array([it[k] for it in res_m], dtype=np.float32) for k in keys} if res_m else {}
     y_mild = np.array([int(labels[t[0]]) for t in mild_tasks], dtype=np.int64)
     pidx_mild = np.array([t[0] for t in mild_tasks], dtype=np.int64)
 
-    br_stress = {k: np.array([it[k] for it in res_s], dtype=np.float32) for k in keys}
+    br_stress = {k: np.array([it[k] for it in res_s], dtype=np.float32) for k in keys} if res_s else {}
     y_stress = np.array([int(labels[t[0]]) for t in stress_tasks], dtype=np.int64)
     pidx_stress = np.array([t[0] for t in stress_tasks], dtype=np.int64)
     return br_mild, y_mild, pidx_mild, br_stress, y_stress, pidx_stress
+
+
+def apply_bokeh_dark_haze_variation(img_bgr: np.ndarray, mode: int, seed: int) -> np.ndarray:
+    """Realistic Bokeh-glare, starburst veil, ultra-dark dynamic range collapse, haze, shards, and rain."""
+    rng = np.random.default_rng(seed)
+    h, w = img_bgr.shape[:2]
+    m = mode % 5
+    f = img_bgr.astype(np.float32)
+
+    if m == 0:
+        out = f * float(rng.uniform(0.55, 0.90))
+        for _ in range(int(rng.integers(3, 8))):
+            cx, cy = int(w * rng.uniform(0.08, 0.92)), int(h * rng.uniform(0.08, 0.92))
+            rad = max(4, int(min(w, h) * rng.uniform(0.16, 0.34)))
+            ov = np.zeros_like(out)
+            val = float(rng.uniform(210.0, 255.0))
+            cv2.circle(ov, (cx, cy), rad, (val, val, val), -1)
+            out = np.clip(out + ov * float(rng.uniform(0.16, 0.36)), 0, 255)
+            if rng.random() < 0.45:
+                arm = max(2, rad // 3)
+                cv2.line(out, (cx - arm, cy), (cx + arm, cy), (255, 255, 255), 1)
+                cv2.line(out, (cx, cy - arm), (cx, cy + arm), (255, 255, 255), 1)
+        return np.clip(out, 0, 255).astype(np.uint8)
+
+    if m == 1:
+        out = f * float(rng.uniform(0.06, 0.18))
+        out[:, :, 0] *= float(rng.uniform(0.95, 1.15))
+        return np.clip(out + rng.normal(0, 1.8, (h, w, 3)), 0, 255).astype(np.uint8)
+
+    if m == 2:
+        veil = float(rng.uniform(140.0, 225.0))
+        keep = float(rng.uniform(0.18, 0.38))
+        return np.clip(f * keep + veil * (1.0 - keep), 0, 255).astype(np.uint8)
+
+    if m == 3:
+        out = img_bgr.copy()
+        n_pts = int(rng.integers(3, 6))
+        pts = np.array([[int(w * rng.uniform(0.05, 0.95)), int(h * rng.uniform(0.05, 0.95))] for _ in range(n_pts)], np.int32)
+        shade = int(rng.integers(15, 70))
+        cv2.fillPoly(out, [pts], (shade, shade, shade))
+        if rng.random() < 0.5:
+            x1, y1 = int(w * rng.uniform(0.0, 0.5)), int(h * rng.uniform(0.0, 0.5))
+            cv2.line(out, (x1, y1), (min(w - 1, x1 + w // 2), min(h - 1, y1 + h // 2)), (18, 18, 18), max(1, min(w, h) // 18))
+        return out
+
+    out = f * float(rng.uniform(0.35, 0.85))
+    mask = np.zeros((h, w), dtype=np.float32)
+    for _ in range(int(rng.integers(8, 16))):
+        x1, y1 = int(rng.integers(0, w)), int(rng.integers(0, h))
+        dx, dy = int(rng.integers(max(2, w // 10), max(3, w // 4))), int(rng.integers(max(3, h // 6), max(4, h // 3)))
+        cv2.line(mask, (x1, y1), (min(w - 1, x1 + dx), min(h - 1, y1 + dy)), 1.0, max(1, min(w, h) // 24))
+    return np.clip(out + cv2.GaussianBlur(mask, (3, 3), 0.6)[:, :, None] * 175.0, 0, 255).astype(np.uint8)
+
+
+def generate_targeted_stress_pool(
+    images: List[np.ndarray],
+    labels: np.ndarray,
+    spread_thresh: float,
+    cfg: PipelineConfig,
+    indices: Optional[Iterable[int]] = None,
+    rare_classes: Optional[set] = None,
+    majority_cls: Optional[int] = None,
+) -> Tuple[Dict[str, np.ndarray], np.ndarray, np.ndarray]:
+    """Generate targeted Bokeh-glare / ultra-dark / haze stress features dynamically for N classes."""
+    if rare_classes is None:
+        rare_classes = identify_rare_classes(
+            labels,
+            getattr(cfg, "rare_class_ratio", 0.35),
+            getattr(cfg, "extra_rare_classes", ()),
+        )
+    if majority_cls is None:
+        majority_cls = _majority_class(labels)
+    idx_list = list(range(len(images))) if indices is None else [int(i) for i in indices]
+
+    tasks: List[Tuple[int, int, int]] = []
+    for idx in idx_list:
+        c = int(labels[idx])
+        if c in rare_classes:
+            n_rep = cfg.p4_target_c0_rep
+        elif c == majority_cls:
+            n_rep = 1 if (idx % 2 == 0) else 0
+        else:
+            n_rep = 1
+        for k in range(n_rep):
+            tasks.append((idx, (idx + k * 2) % 5, 190000 + idx * 10 + k))
+
+    def _run_tgt(t: Tuple[int, int, int]):
+        cv2.setNumThreads(1)
+        oi, md, sd = t
+        return extract_all_features(apply_bokeh_dark_haze_variation(images[oi], md, sd), spread_thresh, cfg)
+
+    res_t = Parallel(n_jobs=6, batch_size=32)(delayed(_run_tgt)(t) for t in tasks)
+    keys = list(res_t[0].keys()) if res_t else []
+    br_t = {k: np.array([it[k] for it in res_t], dtype=np.float32) for k in keys} if res_t else {}
+    y_t = np.array([int(labels[t[0]]) for t in tasks], dtype=np.int64)
+    pidx_t = np.array([t[0] for t in tasks], dtype=np.int64)
+    return br_t, y_t, pidx_t

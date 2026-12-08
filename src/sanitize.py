@@ -1,21 +1,27 @@
 """Safe Image Ingestion & Deterministic File Filtering."""
 
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 import cv2
 import numpy as np
 
 
-def list_png_files(directory: Path) -> List[Path]:
-    """Return sorted regular files ending in .png (case-insensitive) inside directory."""
+def list_image_files(directory: Path, extensions: Tuple[str, ...] = (".png",)) -> List[Path]:
+    """Return sorted regular files matching allowed extensions (case-insensitive)."""
     if not directory.is_dir():
         return []
+    exts = tuple(e.lower() for e in extensions)
     files = [
         p for p in directory.iterdir()
-        if p.is_file() and p.name.lower().endswith(".png")
+        if p.is_file() and p.name.lower().endswith(exts)
     ]
     return sorted(files, key=lambda p: p.name)
+
+
+def list_png_files(directory: Path) -> List[Path]:
+    """Return sorted regular files ending in .png (case-insensitive) inside directory."""
+    return list_image_files(directory, extensions=(".png",))
 
 
 def load_and_sanitize_image(path: Path) -> Optional[np.ndarray]:
