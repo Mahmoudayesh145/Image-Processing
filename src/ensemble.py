@@ -752,94 +752,96 @@ def predict_components(branches: Dict[str, np.ndarray], bundle: Dict) -> Dict[st
     br = {k: (v.reshape(1, -1) if v.ndim == 1 else v) for k, v in branches.items()}
     meta = bundle["meta"]
     cfg: PipelineConfig = meta["cfg"]
+    active = set(getattr(cfg, "active_pillars", ("vb", "ay", "vc", "pg")))
+    out: Dict[str, np.ndarray] = {}
 
     # Pillar 1
-    x_vb_raw = transform_weighted_branches(br, meta["vb_sc_raw"], cfg.vb_weights)
-    x_vb_hl = transform_weighted_branches(br, meta["vb_sc_hl"], cfg.vb_weights, cfg.vb_hellinger_keys)
-    x_vb_rich = np.hstack(
-        [meta["vb_sem_sc"][k].transform(br[k]) for k in cfg.vb_semantic_keys]
-        + [meta["vb_lda"].predict_proba(x_vb_hl), compute_prototype_cosine(x_vb_hl, meta["vb_cents"])]
-    ).astype(np.float32)
-    p1 = bundle["pillar_vb"]
-    out: Dict[str, np.ndarray] = {
-        "vb_svm_raw_nat": p1["vb_svm_raw_nat"].predict_proba(x_vb_raw),
-        "vb_svm_hl_bal": p1["vb_svm_hl_bal"].predict_proba(x_vb_hl),
-        "vb_hgb_rich": p1["vb_hgb_rich"].predict_proba(x_vb_rich),
-    }
+    if "vb" in active:
+        x_vb_raw = transform_weighted_branches(br, meta["vb_sc_raw"], cfg.vb_weights)
+        x_vb_hl = transform_weighted_branches(br, meta["vb_sc_hl"], cfg.vb_weights, cfg.vb_hellinger_keys)
+        x_vb_rich = np.hstack(
+            [meta["vb_sem_sc"][k].transform(br[k]) for k in cfg.vb_semantic_keys]
+            + [meta["vb_lda"].predict_proba(x_vb_hl), compute_prototype_cosine(x_vb_hl, meta["vb_cents"])]
+        ).astype(np.float32)
+        p1 = bundle["pillar_vb"]
+        out["vb_svm_raw_nat"] = p1["vb_svm_raw_nat"].predict_proba(x_vb_raw)
+        out["vb_svm_hl_bal"] = p1["vb_svm_hl_bal"].predict_proba(x_vb_hl)
+        out["vb_hgb_rich"] = p1["vb_hgb_rich"].predict_proba(x_vb_rich)
 
     # Pillar 2
-    p2 = bundle["pillar_ay"]
-    x_ay = transform_group_scaled(br, meta["ay_sc_stress"], cfg.ay_prim_keys, soft_clip=cfg.ay_soft_clip)
-    h_ay = l2_normalize_rows(hellinger_power_map(meta["ay_hl_sc"].transform(hstack_branches(br, cfg.ay_prim_keys))))
-    s_hl = l2_normalize_rows(hellinger_power_map(meta["ay_sem_sc"].transform(hstack_branches(br, cfg.ay_sem_keys))))
-    x_ay_tree = np.hstack([
-        hstack_branches(br, cfg.ay_sem_keys),
-        meta["ay_hog_pca"].transform(meta["ay_hog_sc"].transform(hstack_branches(br, cfg.ay_hog_keys))),
-        s_hl @ meta["ay_sem_cents"].T,
-    ]).astype(np.float32)
-    out["ay_stress_rbf"] = p2["ay_stress_rbf"].predict_proba(x_ay)
-    out["ay_hl_lr"] = p2["ay_hl_lr"].predict_proba(h_ay)
-    out["ay_tree"] = 0.72 * p2["ay_tree_hgb"].predict_proba(x_ay_tree) + 0.28 * p2["ay_tree_et"].predict_proba(x_ay_tree)
-
-    # Pillar 3
-    x_vc_full, x_vc_in = transform_hema_subspaces(
-        br, cfg, meta["vc_scaler"], meta["vc_pca_full"], meta["vc_pca_inner"],
-        meta["vc_lda"], meta["vc_centroids"], meta["vc_inner_tail_dim"],
-    )
-    p3 = bundle["pillar_vc"]
-    out["hm_svm_rbf_bal"] = p3["hm_svm_rbf_bal"].predict_proba(x_vc_full)
-    out["hm_extra_trees"] = p3["hm_extra_trees"].predict_proba(x_vc_full)
-    out["hm_hgb"] = p3["hm_hgb"].predict_proba(x_vc_full)
-
-    # Stage-2 Spec01 (0 vs 1)
-    s01 = bundle.get("spec01") or {}
-    if s01 and "sp01_vb_rbf" in s01:
-        x01_vb = l2_normalize_rows(meta["sc_01_vb"].transform(hellinger_power_map(np.hstack([br["B_F2"], br["B_Mdt"]]))))
-        x01_ay = transform_group_scaled(br, meta["sc_01_ay"], cfg.ay01_keys, boosts=cfg.ay01_boosts, soft_clip=0.0)
-        sp01_hog_keys = ("A_dig32", "A_digL16", "B_hp32", "B_hpL16", "B_adap_hog")
-        sp01_geom_keys = ("A_dig_geom", "B_hp_geom", "B_adap_geom", "B_Mdt", "B_G39", "C_digit")
-        x01_tree = np.hstack([
-            hstack_branches(br, sp01_geom_keys),
-            x_vc_in[:, -16:],
-            meta["pca_01_thog"].transform(meta["sc_01_thog"].transform(hstack_branches(br, sp01_hog_keys))),
+    if "ay" in active:
+        p2 = bundle["pillar_ay"]
+        x_ay = transform_group_scaled(br, meta["ay_sc_stress"], cfg.ay_prim_keys, soft_clip=cfg.ay_soft_clip)
+        h_ay = l2_normalize_rows(hellinger_power_map(meta["ay_hl_sc"].transform(hstack_branches(br, cfg.ay_prim_keys))))
+        s_hl = l2_normalize_rows(hellinger_power_map(meta["ay_sem_sc"].transform(hstack_branches(br, cfg.ay_sem_keys))))
+        x_ay_tree = np.hstack([
+            hstack_branches(br, cfg.ay_sem_keys),
+            meta["ay_hog_pca"].transform(meta["ay_hog_sc"].transform(hstack_branches(br, cfg.ay_hog_keys))),
+            s_hl @ meta["ay_sem_cents"].T,
         ]).astype(np.float32)
-        out["sp01_vb"] = s01["sp01_vb_rbf"].predict_proba(x01_vb)[:, 0]
-        out["sp01_ay"] = 0.75 * s01["sp01_ay_rbf"].predict_proba(x01_ay)[:, 0] + 0.25 * s01["sp01_ay_lr"].predict_proba(x01_ay)[:, 0]
-        out["sp01_vc"] = s01["sp01_vc_rbf"].predict_proba(x_vc_in)[:, 0]
-        out["sp01_tree"] = s01["sp01_tree"].predict_proba(x01_tree)[:, 0]
-        out["ps0"] = 0.18 * out["sp01_vb"] + 0.42 * out["sp01_ay"] + 0.20 * out["sp01_vc"] + 0.20 * out["sp01_tree"]
+        out["ay_stress_rbf"] = p2["ay_stress_rbf"].predict_proba(x_ay)
+        out["ay_hl_lr"] = p2["ay_hl_lr"].predict_proba(h_ay)
+        out["ay_tree"] = 0.72 * p2["ay_tree_hgb"].predict_proba(x_ay_tree) + 0.28 * p2["ay_tree_et"].predict_proba(x_ay_tree)
 
-    # Stage-2 Spec12 (1 vs 2)
-    s12 = bundle.get("spec12") or {}
-    if s12 and "sp12_vb_rbf" in s12:
-        x12_vb = l2_normalize_rows(meta["sc_12_vb"].transform(hellinger_power_map(np.hstack([br["B_F12"], br["B_Mce"]]))))
-        sp12_tree_keys = ("B_in12_prof", "B_Mce", "B_Mdt", "B_G39", "B_rad60", "B_D", "C_col", "C_sem")
-        x12_tree = np.hstack([
-            hstack_branches(br, sp12_tree_keys),
-            meta["pca_12_hog"].transform(meta["sc_12_hog"].transform(br["B_in12_hog"])),
-        ]).astype(np.float32)
-        sp12_lin_keys = ("B_in12_hog", "B_in12_prof", "B_G39", "B_Mce", "B_Mdt")
-        x12_lin_hl = l2_normalize_rows(hellinger_power_map(meta["sc_12_lin"].transform(hstack_branches(br, sp12_lin_keys))))
+    # Pillar 3 (+ Stage-2 Spec01 & Spec12 which depend on View-C subspaces)
+    if "vc" in active:
+        x_vc_full, x_vc_in = transform_hema_subspaces(
+            br, cfg, meta["vc_scaler"], meta["vc_pca_full"], meta["vc_pca_inner"],
+            meta["vc_lda"], meta["vc_centroids"], meta["vc_inner_tail_dim"],
+        )
+        p3 = bundle["pillar_vc"]
+        out["hm_svm_rbf_bal"] = p3["hm_svm_rbf_bal"].predict_proba(x_vc_full)
+        out["hm_extra_trees"] = p3["hm_extra_trees"].predict_proba(x_vc_full)
+        out["hm_hgb"] = p3["hm_hgb"].predict_proba(x_vc_full)
 
-        out["sp12_vb"] = s12["sp12_vb_rbf"].predict_proba(x12_vb)[:, 0]
-        out["sp12_vc"] = s12["sp12_vc_rbf"].predict_proba(x_vc_full)[:, 0]
-        out["sp12_tree"] = 0.55 * s12["sp12_hgb"].predict_proba(x12_tree)[:, 0] + 0.25 * s12["sp12_et"].predict_proba(x12_tree)[:, 0] + 0.20 * s12["sp12_lr"].predict_proba(x12_lin_hl)[:, 0]
-        out["ps1"] = 0.30 * out["sp12_vb"] + 0.30 * out["sp12_vc"] + 0.40 * out["sp12_tree"]
+        s01 = bundle.get("spec01") or {}
+        if s01 and "sp01_vb_rbf" in s01:
+            x01_vb = l2_normalize_rows(meta["sc_01_vb"].transform(hellinger_power_map(np.hstack([br["B_F2"], br["B_Mdt"]]))))
+            x01_ay = transform_group_scaled(br, meta["sc_01_ay"], cfg.ay01_keys, boosts=cfg.ay01_boosts, soft_clip=0.0)
+            sp01_hog_keys = ("A_dig32", "A_digL16", "B_hp32", "B_hpL16", "B_adap_hog")
+            sp01_geom_keys = ("A_dig_geom", "B_hp_geom", "B_adap_geom", "B_Mdt", "B_G39", "C_digit")
+            x01_tree = np.hstack([
+                hstack_branches(br, sp01_geom_keys),
+                x_vc_in[:, -16:],
+                meta["pca_01_thog"].transform(meta["sc_01_thog"].transform(hstack_branches(br, sp01_hog_keys))),
+            ]).astype(np.float32)
+            out["sp01_vb"] = s01["sp01_vb_rbf"].predict_proba(x01_vb)[:, 0]
+            out["sp01_ay"] = 0.75 * s01["sp01_ay_rbf"].predict_proba(x01_ay)[:, 0] + 0.25 * s01["sp01_ay_lr"].predict_proba(x01_ay)[:, 0]
+            out["sp01_vc"] = s01["sp01_vc_rbf"].predict_proba(x_vc_in)[:, 0]
+            out["sp01_tree"] = s01["sp01_tree"].predict_proba(x01_tree)[:, 0]
+            out["ps0"] = 0.18 * out["sp01_vb"] + 0.42 * out["sp01_ay"] + 0.20 * out["sp01_vc"] + 0.20 * out["sp01_tree"]
 
-    # Pillar 4 (Peregrine Retinex/Chroma/Gabor/Polar-DT/ULBP/Ring-Aligned)
-    x_comb_hl, x_rcr_hl, x_comp = transform_p4_subspaces(
-        br, cfg, meta["pg_sc_comb"], meta["pg_sc_rcr"], meta["pg_sc_rcr_lda"],
-        meta["pg_sc_hog"], meta["pg_pca_hog"], meta["pg_sc_sem"], meta["pg_lda_sem"],
-        meta["pg_lda_rcr"], meta["pg_cents_sem"], meta["pg_cents_rcr"],
-    )
-    p4 = bundle["pillar_pg"]
-    x_comp_hl = l2_normalize_rows(hellinger_power_map(meta["pg_sc_comp"].transform(x_comp))).astype(np.float32)
-    out["pg_comb_hl_lr"] = p4["pg_comb_hl_lr"].predict_proba(x_comb_hl)
-    out["pg_comb_cal_lsvc"] = p4["pg_comb_cal_lsvc"].predict_proba(x_comb_hl)
-    out["pg_rcr_hl_lr"] = p4["pg_rcr_hl_lr"].predict_proba(x_rcr_hl)
-    out["pg_super_rbf"] = p4["pg_super_rbf"].predict_proba(x_comp_hl)
-    out["pg_super_et"] = p4["pg_super_et"].predict_proba(x_comp)
-    out["pg_super_hgb"] = p4["pg_super_hgb"].predict_proba(x_comp)
+        s12 = bundle.get("spec12") or {}
+        if s12 and "sp12_vb_rbf" in s12:
+            x12_vb = l2_normalize_rows(meta["sc_12_vb"].transform(hellinger_power_map(np.hstack([br["B_F12"], br["B_Mce"]]))))
+            sp12_tree_keys = ("B_in12_prof", "B_Mce", "B_Mdt", "B_G39", "B_rad60", "B_D", "C_col", "C_sem")
+            x12_tree = np.hstack([
+                hstack_branches(br, sp12_tree_keys),
+                meta["pca_12_hog"].transform(meta["sc_12_hog"].transform(br["B_in12_hog"])),
+            ]).astype(np.float32)
+            sp12_lin_keys = ("B_in12_hog", "B_in12_prof", "B_G39", "B_Mce", "B_Mdt")
+            x12_lin_hl = l2_normalize_rows(hellinger_power_map(meta["sc_12_lin"].transform(hstack_branches(br, sp12_lin_keys))))
+
+            out["sp12_vb"] = s12["sp12_vb_rbf"].predict_proba(x12_vb)[:, 0]
+            out["sp12_vc"] = s12["sp12_vc_rbf"].predict_proba(x_vc_full)[:, 0]
+            out["sp12_tree"] = 0.55 * s12["sp12_hgb"].predict_proba(x12_tree)[:, 0] + 0.25 * s12["sp12_et"].predict_proba(x12_tree)[:, 0] + 0.20 * s12["sp12_lr"].predict_proba(x12_lin_hl)[:, 0]
+            out["ps1"] = 0.30 * out["sp12_vb"] + 0.30 * out["sp12_vc"] + 0.40 * out["sp12_tree"]
+
+    # Pillar 4 (Athena Retinex/Chroma/Gabor/Polar-DT/ULBP/Ring-Aligned)
+    if "pg" in active:
+        x_comb_hl, x_rcr_hl, x_comp = transform_p4_subspaces(
+            br, cfg, meta["pg_sc_comb"], meta["pg_sc_rcr"], meta["pg_sc_rcr_lda"],
+            meta["pg_sc_hog"], meta["pg_pca_hog"], meta["pg_sc_sem"], meta["pg_lda_sem"],
+            meta["pg_lda_rcr"], meta["pg_cents_sem"], meta["pg_cents_rcr"],
+        )
+        p4 = bundle["pillar_pg"]
+        x_comp_hl = l2_normalize_rows(hellinger_power_map(meta["pg_sc_comp"].transform(x_comp))).astype(np.float32)
+        out["pg_comb_hl_lr"] = p4["pg_comb_hl_lr"].predict_proba(x_comb_hl)
+        out["pg_comb_cal_lsvc"] = p4["pg_comb_cal_lsvc"].predict_proba(x_comb_hl)
+        out["pg_rcr_hl_lr"] = p4["pg_rcr_hl_lr"].predict_proba(x_rcr_hl)
+        out["pg_super_rbf"] = p4["pg_super_rbf"].predict_proba(x_comp_hl)
+        out["pg_super_et"] = p4["pg_super_et"].predict_proba(x_comp)
+        out["pg_super_hgb"] = p4["pg_super_hgb"].predict_proba(x_comp)
 
     # Stage-2 Spec42 (4 vs 2)
     s42 = bundle.get("spec42") or {}
@@ -871,11 +873,13 @@ def predict_components(branches: Dict[str, np.ndarray], bundle: Dict) -> Dict[st
 
 
 def compute_weighted_primary_probs(comp: Dict[str, np.ndarray], expert_weights: Optional[np.ndarray] = None) -> np.ndarray:
-    """Combine all 15 primary experts via normalized convex weights."""
+    """Combine all active primary experts via normalized convex weights."""
     w_arr = DEFAULT_EXPERT_WEIGHTS if expert_weights is None else expert_weights
-    probs = np.zeros_like(comp[BASE_EXPERT_NAMES[0]], dtype=np.float64)
+    first_key = next(n for n in BASE_EXPERT_NAMES if n in comp)
+    probs = np.zeros_like(comp[first_key], dtype=np.float64)
     for w, name in zip(w_arr, BASE_EXPERT_NAMES):
-        probs += float(w) * comp[name]
+        if name in comp:
+            probs += float(w) * comp[name]
     probs /= np.maximum(np.sum(probs, axis=1, keepdims=True), 1e-8)
     return probs
 
@@ -1006,18 +1010,21 @@ def predict_proba_batch(
         c0 = predict_components(br_chunk, bundle)
         pr0, p0_arr = route_athena_cascade(c0, classes, cfg, stacker=stacker, expert_weights=ew)
 
+        tta_on = bool(getattr(cfg, "tta_enabled", True))
         uncertain_idx: List[int] = []
         for idx_loc in range(len(chunk)):
             p0 = p0_arr[idx_loc]
             max_p = float(np.max(p0))
             top_c = int(pr0[idx_loc])
-            need_tta = max_p < cfg.tta_conf_thresh
-            if not need_tta:
-                for cls_a, cls_b, margin_thr in trig_pairs:
-                    if cls_a in c_map and cls_b in c_map and top_c in (cls_a, cls_b):
-                        if abs(float(p0[c_map[cls_a]]) - float(p0[c_map[cls_b]])) < margin_thr:
-                            need_tta = True
-                            break
+            need_tta = False
+            if tta_on:
+                need_tta = max_p < cfg.tta_conf_thresh
+                if not need_tta:
+                    for cls_a, cls_b, margin_thr in trig_pairs:
+                        if cls_a in c_map and cls_b in c_map and top_c in (cls_a, cls_b):
+                            if abs(float(p0[c_map[cls_a]]) - float(p0[c_map[cls_b]])) < margin_thr:
+                                need_tta = True
+                                break
             if need_tta:
                 uncertain_idx.append(idx_loc)
             else:

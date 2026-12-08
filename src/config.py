@@ -187,3 +187,10 @@ class PipelineConfig:
     class_prior_multipliers: Tuple[float, ...] = ()
     unknown_conf_thresh: float = 0.0
     unknown_label: int = -1
+    tta_enabled: bool = True
+    recursive_input_scan: bool = False
+    enable_roi_crop: bool = False
+    roi_min_side: int = 88
+    roi_pad_ratio: float = 0.14
+    custom_prefilter: str = ""
+    active_pillars: Tuple[str, ...] = ("vb", "ay", "vc", "pg")

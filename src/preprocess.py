@@ -10,13 +10,27 @@ Every preprocessing step lives in one focused, single-purpose function:
      - View C: Damped Gray-World 48x48 + Lab CLAHE + adaptive unsharp (for inner 24x24 extraction).
 """
 
-from typing import Dict, List
+from typing import Callable, Dict, List
 
 import cv2
 import numpy as np
 
 from src.config import PipelineConfig
 from src.quality import compute_noise_sigma
+from src.sanitize import localize_sign_roi
+
+PREFILTER_HOOKS: Dict[str, Callable[[np.ndarray], np.ndarray]] = {
+    "median3": lambda im: cv2.medianBlur(im, 3),
+    "bilateral": lambda im: cv2.bilateralFilter(im, 5, 40, 40),
+}
+
+
+def register_prefilter(name: str):
+    """Register an optional classical image pre-filter under PipelineConfig.custom_prefilter."""
+    def _wrap(fn: Callable[[np.ndarray], np.ndarray]):
+        PREFILTER_HOOKS[name] = fn
+        return fn
+    return _wrap
 
 
 def repair_scanlines(img_bgr: np.ndarray, dark_ratio: float) -> np.ndarray:
@@ -60,8 +74,14 @@ def repair_impulse_noise(img_bgr: np.ndarray, min_frac: float) -> np.ndarray:
 
 
 def clean_sensor_artifacts(img_bgr: np.ndarray, cfg: PipelineConfig) -> np.ndarray:
-    """Apply conditional scanline and salt-and-pepper cleanup."""
-    out = repair_scanlines(img_bgr, cfg.scanline_dark_ratio)
+    """Apply optional ROI crop, prefilter hook, and conditional scanline/S&P cleanup."""
+    out = img_bgr
+    if getattr(cfg, "enable_roi_crop", False):
+        out = localize_sign_roi(out, int(getattr(cfg, "roi_min_side", 88)), float(getattr(cfg, "roi_pad_ratio", 0.14)))
+    pf_key = str(getattr(cfg, "custom_prefilter", "")).strip()
+    if pf_key and pf_key in PREFILTER_HOOKS:
+        out = PREFILTER_HOOKS[pf_key](out)
+    out = repair_scanlines(out, cfg.scanline_dark_ratio)
     return repair_impulse_noise(out, cfg.impulse_min_frac)
 
 

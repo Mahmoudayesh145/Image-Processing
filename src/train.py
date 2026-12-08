@@ -45,11 +45,13 @@ from src.augment import (
 from src.config import PipelineConfig
 from src.ensemble import (
     BASE_EXPERT_NAMES,
+    DEFAULT_EXPERT_WEIGHTS,
     build_meta_feature_matrix,
     fit_athena_bundle,
     load_models,
     predict_batch,
     predict_components,
+    predict_proba_batch,
     route_athena_cascade,
     save_lzma_bundle,
 )
@@ -66,6 +68,7 @@ _ROUTING_AND_MODEL_ONLY_FIELDS: Set[str] = {
     "sp12_vb_c", "sp12_vc_c", "sp12_beta", "sp12_gate_margin",
     "sp42_svm_c", "sp42_lr_c", "sp42_beta", "sp42_gate_margin",
     "meta_stacker_c", "hybrid_stack_weight",
+    "tta_enabled", "recursive_input_scan", "active_pillars",
     "tta_conf_thresh", "tta_margin_01", "tta_margin_12", "tta_weights", "tta_trigger_pairs",
     "model_prefix", "allowed_extensions", "train_profile", "nystroem_components",
     "extra_pair_specialists", "class_prior_multipliers", "unknown_conf_thresh", "unknown_label",
@@ -623,10 +626,45 @@ def run_eval_cv(
     print(classification_report(y_cv, oof_preds, digits=4))
 
 
+def sync_meta_only(models_dir: Path, cfg: PipelineConfig) -> None:
+    """Update only <prefix>_meta.joblib config & expert weights in ~2s without retraining SVMs."""
+    meta_p = models_dir / f"{cfg.model_prefix}_meta.joblib"
+    assert meta_p.is_file(), f"Meta artifact not found: {meta_p}"
+    meta = joblib.load(meta_p)
+    old_cfg = meta["cfg"]
+    meta["cfg"] = replace(
+        cfg,
+        fallback_class=int(old_cfg.fallback_class),
+        train_profile=str(getattr(old_cfg, "train_profile", cfg.train_profile)),
+    )
+    meta["expert_weights"] = DEFAULT_EXPERT_WEIGHTS.copy()
+    joblib.dump(meta, meta_p, compress=("lzma", 6))
+    print(f"Synced {meta_p} ({meta_p.stat().st_size / (1024 * 1024):.2f} MB) in 2-second config mode.")
+
+
+def evaluate_directory(data_dir: Path, models_dir: Path, labels_csv: Optional[Path] = None) -> None:
+    """Evaluate trained models against any labeled directory or CSV and print confidence summary."""
+    t0 = time.time()
+    bundle = load_models(models_dir)
+    cfg = bundle["meta"]["cfg"]
+    paths, labels, _ = discover_dataset(data_dir, labels_csv=labels_csv, extensions=cfg.allowed_extensions)
+    raw_imgs = Parallel(n_jobs=6, batch_size=32)(delayed(load_and_sanitize_image)(p) for p in paths)
+    valid = [(int(l), im) for l, im in zip(labels, raw_imgs) if im is not None]
+    y_true = np.array([v[0] for v in valid], dtype=int)
+    imgs = [v[1] for v in valid]
+
+    preds, probs = predict_proba_batch(imgs, bundle)
+    confs = np.max(probs, axis=1) if probs.shape[1] > 0 else np.zeros(len(y_true))
+    print(f"\n=== EVAL-DIR SUMMARY ({data_dir}, N={len(y_true)}, elapsed={time.time() - t0:.1f}s) ===")
+    print(f"Accuracy={accuracy_score(y_true, preds)*100:.2f}% | Weighted F1={f1_score(y_true, preds, average='weighted')*100:.2f}% | Macro F1={f1_score(y_true, preds, average='macro')*100:.2f}%")
+    print("Confidence quantiles [min, p5, p10, p25, p50]:", np.round(np.percentile(confs, [0, 5, 10, 25, 50]), 4).tolist())
+    print("Confusion Matrix:\n", confusion_matrix(y_true, preds))
+
+
 def main() -> None:
-    """CLI entry point for Athena validation, CV, and final production training."""
+    """CLI entry point for Athena validation, CV, quick config sync, and production training."""
     ap = argparse.ArgumentParser(description="Train and validate Athena Extensible Traffic Sign Classifier.")
-    ap.add_argument("--data-dir", required=True, help="Path to Training Set directory")
+    ap.add_argument("--data-dir", default="", help="Path to Training Set directory")
     ap.add_argument("--models-dir", default="models", help="Directory to save LZMA artifacts")
     ap.add_argument("--cache-dir", default="", help="Optional cache directory outside git repo")
     ap.add_argument("--reuse-cache", default="", help="Previous feature cache .joblib for incremental class additions")
@@ -635,9 +673,21 @@ def main() -> None:
     ap.add_argument("--validate-fold0", action="store_true", help="Run Fold-0 clean + 16-stress validation")
     ap.add_argument("--eval-cv", action="store_true", help="Run full track-grouped CV")
     ap.add_argument("--train-final", action="store_true", help="Train final 100%-data production bundle")
+    ap.add_argument("--sync-meta", action="store_true", help="Sync updated config/weights into <prefix>_meta.joblib without retraining")
+    ap.add_argument("--eval-dir", default="", help="Evaluate saved models against a labeled directory and print diagnostics")
     args = ap.parse_args()
 
     cfg = replace(PipelineConfig(), train_profile=args.profile)
+    models_dir = Path(args.models_dir)
+    if args.sync_meta:
+        sync_meta_only(models_dir, cfg)
+        return
+    if args.eval_dir:
+        l_csv = Path(args.labels_csv) if args.labels_csv else None
+        evaluate_directory(Path(args.eval_dir), models_dir, labels_csv=l_csv)
+        return
+
+    assert args.data_dir, "--data-dir is required for training or CV validation"
     t0 = time.time()
     labels_csv = Path(args.labels_csv) if args.labels_csv else None
     paths, labels, groups = discover_dataset(Path(args.data_dir), labels_csv=labels_csv, extensions=cfg.allowed_extensions)

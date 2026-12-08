@@ -48,8 +48,9 @@ def main() -> None:
     cfg = bundle["meta"]["cfg"]
     fallback_class = int(getattr(cfg, "fallback_class", FALLBACK_CLASS))
     allowed_exts = tuple(getattr(cfg, "allowed_extensions", (".png",)))
+    rec_scan = bool(getattr(cfg, "recursive_input_scan", False))
 
-    img_files = list_image_files(in_dir, extensions=allowed_exts)
+    img_files = list_image_files(in_dir, extensions=allowed_exts, recursive=rec_scan)
     out_path = pathlib.Path(args.output_csv)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -78,10 +79,11 @@ def main() -> None:
                             batch_preds[src_idx] = fallback_class
 
             for p, lbl, conf in zip(batch_paths, batch_preds, batch_confs):
+                fname_str = p.relative_to(in_dir).as_posix() if rec_scan else p.name
                 if args.include_conf:
-                    f.write(f"{p.name},{lbl},{conf:.6f}\n")
+                    f.write(f"{fname_str},{lbl},{conf:.6f}\n")
                 else:
-                    f.write(f"{p.name},{lbl}\n")
+                    f.write(f"{fname_str},{lbl}\n")
 
     print(f"predict.py wrote predictions for {len(img_files)} images -> {args.output_csv}")
 
