@@ -32,7 +32,91 @@ Image-Processing-Athena/
 
 ---
 
-## 2. How the Model Works (Defense & Technical Summary)
+## 2. Verified Athena Benchmark Results (`predict.py` CLI)
+
+All numbers below were measured via the clean CLI entrypoint [`predict.py`](predict.py) after final scalar calibration (`sp12_beta=0.07`, `sp42_beta=0.35`, `tta_weights=(0.44, 0.16, 0.14, 0.13, 0.13)`, and tuned `DEFAULT_EXPERT_WEIGHTS`).
+
+### A. External Hard & Stress Archives (`4,650` Images)
+
+| Dataset | Model | Accuracy (Correct/N) | Weighted F1 | Macro F1 | C0 | C1 | C2 | C3 | C4 | Runtime |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`gtsrb_test_hard`** (2,250) | **`Athena`** | **95.24%** (`2,143/2,250`) | **95.24%** | **92.64%** | **80.3** | **96.0** | **94.7** | **96.8** | **95.5** | 355.5s |
+| | `Peregrine` | 95.24% (`2,143/2,250`) | 95.24% | 92.52% | 79.7 | 95.9 | 94.8 | 96.9 | 95.3 | cached |
+| | `Mockingbird` | 94.36% (`2,123/2,250`) | 94.36% | 91.56% | 78.3 | 95.0 | 94.0 | 95.8 | 94.6 | cached |
+| | `ayesh_dec` (Ayesh v4) | 94.04% (`2,116/2,250`) | 94.11% | 89.89% | 70.2 | 94.9 | 94.4 | 95.1 | 94.9 | cached |
+| | `lickmyheel` | 93.64% (`2,107/2,250`) | 93.67% | 90.24% | 74.2 | 94.8 | 93.1 | 94.8 | 94.3 | cached |
+| | `super_fusion` | 93.11% (`2,095/2,250`) | 93.08% | 89.39% | 71.9 | 93.8 | 92.9 | 94.5 | 93.9 | cached |
+| | `ayesh_new` (Team 7 Phase 0) | 91.02% (`2,048/2,250`) | 91.07% | 86.39% | 64.6 | 92.1 | 91.0 | 92.6 | 91.7 | cached |
+| **`eda.zip`** (500) | **`Athena`** | **96.20%** (`481/500`) | **96.19%** | **96.19%** | **91.8** | **91.7** | **98.0** | **100.0** | **99.5** | 107.6s |
+| | `Peregrine` | 96.00% (`480/500`) | 95.99% | 95.99% | 91.2 | 91.3 | 98.0 | 100.0 | 99.5 | cached |
+| | `Mockingbird` | 95.40% (`477/500`) | 95.40% | 95.40% | 90.2 | 90.8 | 97.5 | 99.5 | 99.0 | cached |
+| | `ayesh_new` (Team 7 Phase 0) | 94.40% (`472/500`) | 94.38% | 94.38% | 89.3 | 89.0 | 96.6 | 98.5 | 98.5 | cached |
+| **`hard.zip`** (500) | **`Athena`** | **91.20%** (`456/500`) | **91.15%** | **91.15%** | **83.7** | **82.7** | **93.4** | **99.5** | **96.4** | 146.9s |
+| | `Peregrine` | 91.00% (`455/500`) | 90.96% | 90.96% | 83.7 | 82.7 | 93.0 | 99.0 | 96.4 | cached |
+| | `Mockingbird` | 90.40% (`452/500`) | 90.30% | 90.30% | 84.3 | 81.7 | 91.1 | 99.5 | 94.9 | cached |
+| | `ayesh_new` (Team 7 Phase 0) | 85.20% (`426/500`) | 84.91% | 84.91% | 73.0 | 72.9 | 88.1 | 98.0 | 92.5 | cached |
+| **`images.zip`** (1,400) | **`Athena`** | **85.64%** (`1,199/1,400`) | 85.53% | **85.17%** | 80.2 | 76.4 | 71.8 | **99.8** | **97.6** | 373.1s |
+| | `Peregrine` | 85.14% (`1,192/1,400`) | 85.02% | 84.67% | 79.9 | 75.9 | 70.5 | 99.5 | 97.6 | cached |
+| | `Mockingbird` | 85.64% (`1,199/1,400`) | 85.61% | 85.17% | 79.0 | 77.3 | 73.3 | 99.5 | 96.8 | cached |
+| | `lickmyheel` | **86.43%** (`1,210/1,400`) | **86.53%** | **86.19%** | 81.4 | 75.8 | 78.0 | 99.5 | 96.2 | cached |
+| | `ayesh_new` (Team 7 Phase 0) | 81.21% (`1,137/1,400`) | 81.11% | 80.49% | 71.9 | 71.2 | 65.5 | 98.8 | 95.1 | cached |
+
+<details>
+<summary>Athena Confusion Matrices on External Archives</summary>
+
+- **`gtsrb_test_hard` (`2,143/2,250`, errors: `4->2: 25`, `1->2: 24`, `2->3: 16`, `0->1: 11`, `1->0: 10`, `1->3: 5`, `4->3: 4`, `4->1: 3`):**
+  ```text
+  [[ 47  11   2   0   0]
+   [ 10 680  24   5   1]
+   [  0   2 641  16   1]
+   [  0   1   2 417   0]
+   [  0   3  25   4 358]]
+  ```
+- **`eda.zip` (`481/500`):** `[[89, 10, 0, 0, 1], [4, 94, 2, 0, 0], [1, 1, 98, 0, 0], [0, 0, 0, 100, 0], [0, 0, 0, 0, 100]]`
+- **`hard.zip` (`456/500`):** `[[85, 12, 2, 1, 0], [17, 79, 4, 0, 0], [1, 0, 99, 0, 0], [0, 0, 0, 100, 0], [0, 0, 7, 0, 93]]`
+- **`images.zip` (`1,199/1,400`):** `[[174, 22, 2, 1, 1], [34, 256, 10, 0, 0], [26, 92, 182, 0, 0], [0, 0, 0, 300, 0], [0, 0, 13, 0, 287]]`
+
+</details>
+
+### B. `test_data/` All 9 Suites Benchmark (`3,025` Images)
+
+| Suite (`test_data/`) | `AyDec` | `Mock` | `Pere` | **`Athena` Acc** | **`Athena` WF1** | Correct / N | Time |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Kaggle GTSRB Held-Out (`2,250`) | **99.96%** | 99.91% | 99.91% | **99.91%** | **99.91%** | 2,248 / 2,250 | 182.3s |
+| Verified Real-World (`150`) | 93.33% | 93.33% | 94.00% | **94.00%** | **93.78%** | 141 / 150 | 32.6s |
+| Legacy Real-World (`100`) | 83.00% | 83.00% | 84.00% | **84.00%** | **83.49%** | 84 / 100 | 27.7s |
+| Tree Foliage & Branches (`100`) | 96.00% | 97.00% | 97.00% | **97.00%** | **96.94%** | 97 / 100 | 21.0s |
+| Buildings, Walls & Poles (`100`) | **98.00%** | 97.00% | 97.00% | **97.00%** | **96.97%** | 97 / 100 | 19.6s |
+| Graffiti & Stickers (`100`) | **98.00%** | **98.00%** | **98.00%** | **98.00%** | **97.97%** | 98 / 100 | 19.6s |
+| Rain/Fog/Night/Glare/Noise (`100`) | **99.00%** | 97.00% | 98.00% | **98.00%** | **97.97%** | 98 / 100 | 20.6s |
+| Tilt, Blur & Low-Res (`100`) | **96.00%** | 92.00% | 93.00% | **94.00%** | **93.98%** | 94 / 100 | 23.9s |
+| Extreme Occluded Grid (`25`) | 92.00% | **96.00%** | **96.00%** | **96.00%** | **95.96%** | 24 / 25 | 14.4s |
+| **Verified+Stress Combined (`675`)** | — | — | 96.00% / 95.95% | **96.15%** | **96.10%** | **649 / 675** | — |
+| **Unweighted Mean (All 9 Suites)** | 95.03% | 94.80% | 95.21% | **95.32%** | — | — | — |
+
+### C. `images.zip` Per-Condition Breakdown (`20` Stress Regimes, `N=1,400`)
+
+| Condition | `ay_dec` | `mock` | `pere` | **`Athena`** | Condition | `ay_dec` | `mock` | `pere` | **`Athena`** |
+|---|---:|---:|---:|---:|---|---:|---:|---:|---:|
+| `compound_foliage_plus_blur` | 60.00% | 70.00% | 70.00% | **70.00%** | `heavy_snow_slush_splatter` | 80.00% | 84.00% | 80.00% | **80.00%** |
+| `corrupted_sensor_dropout` | 88.00% | 92.00% | 92.00% | **92.00%** | `mud_grime_spray` | 86.00% | 94.00% | 94.00% | **94.00%** |
+| `dense_tree_foliage` | 78.89% | 81.11% | 84.44% | **86.67%** | `night_headlight_glare` | 76.00% | 72.00% | 74.00% | **74.00%** |
+| `diagonal_barrier_slash` | 76.00% | 80.00% | 80.00% | **80.00%** | `occl_bottom_half` | 74.44% | 82.22% | 75.56% | **77.78%** |
+| `eda_dusk_shadow` | 91.11% | **100.00%** | **100.00%** | **100.00%** | `occl_center_box` | 67.78% | 71.11% | **73.33%** | **73.33%** |
+| `eda_motion_blur_noise` | 77.78% | 77.78% | 83.33% | **84.44%** | `occl_left_half` | 86.67% | 90.00% | **92.22%** | **90.00%** |
+| `eda_sun_glare` | 86.67% | 91.11% | 91.11% | **91.11%** | `occl_right_half` | **84.44%** | 80.00% | 80.00% | **80.00%** |
+| `extreme_backlight_silhouette` | 92.00% | **100.00%** | 98.00% | **100.00%** | `occl_top_half` | 84.44% | **97.78%** | 91.11% | **93.33%** |
+| `extreme_distance_pixelation` | 86.00% | **94.00%** | 90.00% | **92.00%** | `quadrant_dual_cutout` | **84.00%** | **84.00%** | **84.00%** | **84.00%** |
+| `graffiti_spray_and_stickers` | 74.44% | **82.22%** | 80.00% | **80.00%** | `severe_perspective_warp` | 76.00% | **92.00%** | 90.00% | **90.00%** |
+
+### D. Environment, Extension & Speed Verification Summary
+- **Fresh Python 3.13 `venv` & Determinism:** Passed `pip install -r requirements.txt`, AST zero-NN check across all 10 Python files, 6/6 LZMA checks (<99 MB each, **245.30 MB** total), isolated malformed/non-PNG CLI edge cases, and two-run byte-identical CSV output.
+- **Live 6-Class Incremental Extension (`--profile fast --reuse-cache`):** 5-class baseline (`N=185`) built in **87.1s** (`82.99 MB`, `100.00%` LZMA parity); adding Class 5 reused `185/217` clean rows, hit **127/128 (`99.2%`)** Class-5 accuracy across 16 stress regimes, and `predict.py` scored **15/15** held-out images across classes `0..5`.
+- **Fast Inference (`tta_enabled=False`):** **1.44s** for 15 images (`~0.10s/img`); `--sync-meta` rewrites `athena_meta.joblib` in ~2s; `--eval-dir` reproduced exact **94.00% Acc / 93.78% WF1** on `real_world_verified`.
+
+---
+
+## 3. How the Model Works (Defense & Technical Summary)
 
 ### A. Preprocessing & Four Orthogonal Views ([`src/preprocess.py`](src/preprocess.py), [`src/sanitize.py`](src/sanitize.py))
 Every image passes sequentially through:
@@ -71,7 +155,7 @@ Every image passes sequentially through:
 
 ---
 
-## 3. How the Caching System Works (Why Iteration Is Fast)
+## 4. How the Caching System Works (Why Iteration Is Fast)
 
 Training data augmentation + multi-view extraction takes ~55 min from scratch on 6,960 images, while classifier fitting in `full` RBF-SVC mode takes ~57 min. **Athena breaks this bottleneck with a 3-tier hash-verified cache system in [`src/train.py`](src/train.py):**
 
@@ -102,7 +186,7 @@ flowchart LR
 
 ---
 
-## 4. Dec 12 Two-Hour Extension Playbook (< 5 Min Action Recipes)
+## 5. Dec 12 Two-Hour Extension Playbook (< 5 Min Action Recipes)
 
 ### Step 0 (Minute 0–5): Baseline Check Before Touching Code
 Inspect the new task document and evaluate your current weights against any sample/val folder first:
