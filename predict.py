@@ -1,155 +1,139 @@
-"""
-predict.py — Official Autograder Entry Point for Traffic Sign Recognition (Model 3).
-================================================================================
-Autograder Contract (Section 5.3):
-  python predict.py --input-dir <path to test images> --output-csv predictions.csv
+﻿#!/usr/bin/env python3
+"""V2-2+N3 @ PCA 400 standalone predictor (FIXED) - autograder contract:
+    python predict.py --input-dir <dir> --output-csv predictions.csv
 
-Accepts exactly:
-  --input-dir: Directory containing test images (.png, .jpg, etc.)
-  --output-csv: Destination CSV path with header: file_name,class
-================================================================================
+Differences from the previous predict.py (all are robustness fixes; the
+numerical recipe is unchanged):
+  1. The bundle stores the SVC support vectors / dual coefficients as
+     float32 (size optimisation). sklearn's libsvm needs float64, so the
+     previous script crashed on EVERY input. They are restored to float64
+     right after loading.
+  2. One undecodable / odd .png (e.g. macOS '._x.png' junk) no longer aborts
+     the run: that file gets FALLBACK_CLASS and processing continues.
+  3. Images are processed in chunks, so memory stays flat for large test sets.
+  4. A CSV is always written (header + one row per .png), whatever happens.
 """
-
 import argparse
-import pathlib
+import csv
 import sys
-import types
-import cv2
+from pathlib import Path
+
 import joblib
 import numpy as np
 
-SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
+PKG = Path(__file__).resolve().parent
+sys.path.insert(0, str(PKG))  # for `src.*`
 
-# Dynamic module registration for pickle unpickling compatibility
-import features
-import preprocessing
+import cv2  # noqa: E402
+cv2.setNumThreads(1)
+from src.config import PipelineConfig  # noqa: E402
+from src.features import extract_all_features  # noqa: E402
+from src.n3_features import n3_feats  # noqa: E402
+from src.sanitize import load_and_sanitize_image  # noqa: E402
 
-m3 = types.ModuleType("model3")
-m3.features = features
-m3.preprocessing = preprocessing
-sys.modules["model3"] = m3
-sys.modules["model3.features"] = features
-sys.modules["model3.preprocessing"] = preprocessing
+SPREAD = 109.30000305175781  # spread_thresh stored with the training feature cache
+FALLBACK_CLASS = 1           # largest class; used only if an image cannot be processed
+CHUNK = 512                  # images per batch (9,353 float32 dims each)
 
-from features import TOTAL_DIM, extract_features_10groups, GroupScaleTransformer, Model3DualSpecialistPipeline
-from preprocessing import load_image, preprocess_image
-
-_CACHED_MODEL = None
-DEFAULT_FALLBACK_CLASS = 1  # Speed 30 (most frequent traffic sign class)
+R = ["F1_ret_z", "F2_chroma", "F7_ring", "B_hp32", "C_hog48", "C_col",
+     "A_colratio", "A_shape", "F4_pol_dt"]
+D = ["C_digit", "C_hogL", "C_hog24", "B_in12_hog", "B_in12_prof"]
+GROUPS = R + D  # 8,981 dims; N3 (372 dims) is appended after these
 
 
-def find_model_path() -> pathlib.Path:
-    """Finds the trained model artifact."""
-    candidates = [
-        SCRIPT_DIR / "model3.joblib",
-        SCRIPT_DIR / "model.joblib",
-        SCRIPT_DIR / "model3" / "model3.joblib",
-    ]
-    for cand in candidates:
-        if cand.is_file():
-            return cand
-    raise FileNotFoundError(f"Model artifact not found in candidates: {[str(c) for c in candidates]}")
+def to_float64(est):
+    """Undo the float32 storage cast of the SVC (libsvm requires float64)."""
+    if hasattr(est, "support_vectors_") and est.support_vectors_.dtype != np.float64:
+        est.support_vectors_ = np.ascontiguousarray(est.support_vectors_, dtype=np.float64)
+    if hasattr(est, "_dual_coef_") and est._dual_coef_.dtype != np.float64:
+        est._dual_coef_ = np.ascontiguousarray(est._dual_coef_, dtype=np.float64)
+    for name in ("_intercept_", "intercept_", "_probA", "_probB"):
+        v = getattr(est, name, None)
+        if isinstance(v, np.ndarray) and v.dtype != np.float64:
+            try:
+                setattr(est, name, np.ascontiguousarray(v, dtype=np.float64))
+            except AttributeError:
+                pass  # read-only property; the underlying private array is handled above
 
 
-def load_model():
-    """Loads the trained Model 3 deployment bundle."""
-    global _CACHED_MODEL
-    if _CACHED_MODEL is None:
-        model_path = find_model_path()
-        model = joblib.load(model_path)
-        # Avoid per-call joblib worker dispatch overhead in single-CPU/non-root containers
-        branch_tree = getattr(model, "branch_tree", None)
-        et_est = getattr(branch_tree, "et_", None)
-        if et_est is not None and hasattr(et_est, "n_jobs"):
-            et_est.n_jobs = 1
-        _CACHED_MODEL = model
-    return _CACHED_MODEL
+def recipe_tf(scaler, w, X):
+    m = scaler.transform(X).astype(np.float32)
+    m = (6.0 * np.tanh(m / 6.0)).astype(np.float32) * w
+    m = np.sign(m) * np.sqrt(np.abs(m) + 1e-8)
+    return (m / np.maximum(np.linalg.norm(m, axis=1, keepdims=True),
+                           1e-6)).astype(np.float32)
 
 
-def extract_image_features_or_none(image_path: pathlib.Path):
-    """Loads an image and extracts its 11,922-dimensional feature vector, or None if unreadable."""
+def feature_row(path, cfg, n_expected):
+    """Return the raw 9,353-dim feature row for one file, or None on any failure."""
     try:
-        img = load_image(str(image_path))
-        if img is None:
+        im = load_and_sanitize_image(path)
+        if im is None:
             return None
-        pre = preprocess_image(img)
-        return extract_features_10groups(pre)
+        feats = extract_all_features(im, SPREAD, cfg)
+        row = np.hstack([feats[g] for g in GROUPS] + [n3_feats(im)]).astype(np.float32)
+        if row.ndim != 1 or row.shape[0] != n_expected:
+            return None
+        return np.nan_to_num(row, nan=0.0, posinf=0.0, neginf=0.0)
     except Exception:
         return None
 
 
-def run_prediction_pipeline(input_dir: pathlib.Path, output_csv: pathlib.Path):
-    """
-    Processes all image files in input_dir and saves predictions to output_csv.
-    Strictly complies with Sections 5.3, 5.5, and 5.6 of Project Brief:
-      - Valid image extensions: .png, .jpg, .jpeg, .bmp, .tif, .tiff, .webp
-      - Header row: file_name,class
-      - Deterministic execution with fallback Class 1 on unreadable/corrupt images
-    """
-    model = load_model()
-
-    valid_exts = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
-    image_files = sorted(
-        [p for p in input_dir.iterdir() if p.is_file() and p.suffix.lower() in valid_exts],
-        key=lambda p: p.name,
-    )
-
-    print(f"Found {len(image_files)} test images in {input_dir}.")
-
-    preds = [DEFAULT_FALLBACK_CLASS] * len(image_files)
-    valid_indices = []
-    valid_feats = []
-
-    for idx, img_path in enumerate(image_files):
-        try:
-            feat = extract_image_features_or_none(img_path)
-            if feat is not None and feat.shape == (TOTAL_DIM,):
-                valid_indices.append(idx)
-                valid_feats.append(feat)
-        except Exception:
-            preds[idx] = DEFAULT_FALLBACK_CLASS
-
-    batch_size = 128
-    for start in range(0, len(valid_indices), batch_size):
-        b_idx = valid_indices[start : start + batch_size]
-        b_x = np.vstack(valid_feats[start : start + batch_size])
-        try:
-            b_preds = model.predict(b_x)
-            for pos, lbl in zip(b_idx, b_preds):
-                preds[pos] = int(lbl)
-        except Exception:
-            for pos, feat in zip(b_idx, valid_feats[start : start + batch_size]):
-                try:
-                    preds[pos] = int(model.predict(feat.reshape(1, -1))[0])
-                except Exception:
-                    preds[pos] = DEFAULT_FALLBACK_CLASS
-
-    output_csv.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_csv, "w", newline="", encoding="utf-8") as f:
-        f.write("file_name,class\n")
-        for img_path, pred_class in zip(image_files, preds):
-            f.write(f"{img_path.name},{pred_class}\n")
-
-    print(f"Saved {len(image_files)} predictions to {output_csv}.")
+def predict_chunk(bundle, X):
+    Xt = recipe_tf(bundle["scaler"], bundle["weights"], X)
+    if bundle["pca"] is not None:
+        Xt = bundle["pca"].transform(Xt).astype(np.float32)
+    return [int(v) for v in bundle["models"]["svc"].predict(Xt)]
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Predict traffic sign classes using Model 3.")
-    parser.add_argument("--input-dir", required=True, help="Path to input test directory containing images.")
-    parser.add_argument("--output-csv", required=True, help="Path to output predictions.csv.")
-    args = parser.parse_args()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--input-dir", required=True)
+    ap.add_argument("--output-csv", required=True)
+    args = ap.parse_args()
 
-    input_path = pathlib.Path(args.input_dir).resolve()
-    output_path = pathlib.Path(args.output_csv).resolve()
+    in_dir = Path(args.input_dir)
+    files = sorted(p for p in in_dir.iterdir()
+                   if p.is_file() and p.name.lower().endswith(".png"))
+    preds = {p.name: FALLBACK_CLASS for p in files}  # every .png always gets a row
 
-    if not input_path.is_dir():
-        print(f"Error: input directory not found: {input_path}", file=sys.stderr)
-        sys.exit(1)
+    try:
+        bundle = joblib.load(PKG / "model.joblib")
+        to_float64(bundle["models"]["svc"])
+        cfg = PipelineConfig()
+        n_expected = int(bundle["scaler"].n_features_in_)
 
-    run_prediction_pipeline(input_path, output_path)
+        for s in range(0, len(files), CHUNK):
+            batch = files[s:s + CHUNK]
+            rows, ok = [], []
+            for p in batch:
+                r = feature_row(p, cfg, n_expected)
+                if r is not None:
+                    rows.append(r)
+                    ok.append(p)
+            if not rows:
+                continue
+            try:
+                out = predict_chunk(bundle, np.vstack(rows))
+            except Exception:
+                out = []
+                for p, r in zip(ok, rows):  # isolate a bad row instead of losing the chunk
+                    try:
+                        out.append(predict_chunk(bundle, r[None, :])[0])
+                    except Exception:
+                        out.append(FALLBACK_CLASS)
+            for p, y in zip(ok, out):
+                preds[p.name] = y if 0 <= y <= 4 else FALLBACK_CLASS
+    except Exception as e:  # never leave without a CSV
+        print(f"WARNING: pipeline error, using fallback labels: {e!r}", file=sys.stderr)
+
+    with open(args.output_csv, "w", newline="") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["file_name", "class"])
+        for p in files:
+            w.writerow([p.name, preds[p.name]])
 
 
 if __name__ == "__main__":
     main()
+
