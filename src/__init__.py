@@ -1,1 +1,1 @@
-"""Athena Extensible Classical Traffic Sign Recognition Package."""
+"""M0 Updated classical traffic sign recognition package."""

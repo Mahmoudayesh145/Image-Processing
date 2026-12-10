@@ -5,8 +5,7 @@ Ported verbatim from the research extraction script
 training/test N3 matrices this model was fitted and scored with.
 
 Input: a sanitized BGR image (uint8) as returned by
-src.sanitize.load_and_sanitize_image (for training rows: the augmented
-image produced by src.augment's apply_* functions).
+src.sanitize.load_and_sanitize_image.
 
 Method: resize to 64x64, crop the left-digit region (x 18-52%,
 y 25-75%), upscale the crop to 48x48 with INTER_CUBIC; then

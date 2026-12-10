@@ -1,5 +1,5 @@
 """
-Modular Classical Image Preprocessing Pipeline (Mockingbird)
+Classical image preprocessing pipeline
 ===========================================================
 Every preprocessing step lives in one focused, single-purpose function:
   1. Sensor sanitization: periodic scanline repair & isolated S&P spike removal.
@@ -17,20 +17,6 @@ import numpy as np
 
 from src.config import PipelineConfig
 from src.quality import compute_noise_sigma
-from src.sanitize import localize_sign_roi
-
-PREFILTER_HOOKS: Dict[str, Callable[[np.ndarray], np.ndarray]] = {
-    "median3": lambda im: cv2.medianBlur(im, 3),
-    "bilateral": lambda im: cv2.bilateralFilter(im, 5, 40, 40),
-}
-
-
-def register_prefilter(name: str):
-    """Register an optional classical image pre-filter under PipelineConfig.custom_prefilter."""
-    def _wrap(fn: Callable[[np.ndarray], np.ndarray]):
-        PREFILTER_HOOKS[name] = fn
-        return fn
-    return _wrap
 
 
 def repair_scanlines(img_bgr: np.ndarray, dark_ratio: float) -> np.ndarray:
@@ -74,14 +60,8 @@ def repair_impulse_noise(img_bgr: np.ndarray, min_frac: float) -> np.ndarray:
 
 
 def clean_sensor_artifacts(img_bgr: np.ndarray, cfg: PipelineConfig) -> np.ndarray:
-    """Apply optional ROI crop, prefilter hook, and conditional scanline/S&P cleanup."""
-    out = img_bgr
-    if getattr(cfg, "enable_roi_crop", False):
-        out = localize_sign_roi(out, int(getattr(cfg, "roi_min_side", 88)), float(getattr(cfg, "roi_pad_ratio", 0.14)))
-    pf_key = str(getattr(cfg, "custom_prefilter", "")).strip()
-    if pf_key and pf_key in PREFILTER_HOOKS:
-        out = PREFILTER_HOOKS[pf_key](out)
-    out = repair_scanlines(out, cfg.scanline_dark_ratio)
+    """Conditional scanline and salt-and-pepper cleanup."""
+    out = repair_scanlines(img_bgr, cfg.scanline_dark_ratio)
     return repair_impulse_noise(out, cfg.impulse_min_frac)
 
 
@@ -333,16 +313,3 @@ def prepare_view_p4(img_sanitized: np.ndarray) -> Dict[str, np.ndarray]:
     return {"bgr64": bgr64, "msr_u8": msr_u8, "zloc_u8": zloc_u8}
 
 
-def generate_tta_views(img_bgr: np.ndarray) -> List[np.ndarray]:
-    """Generate 4 deterministic BORDER_REPLICATE TTA views (crop, sharpen, +/-3% x-shift)."""
-    h, w = img_bgr.shape[:2]
-    dy, dx = max(1, int(h * 0.04)), max(1, int(w * 0.04))
-    crop = img_bgr[dy:h - dy, dx:w - dx]
-    if crop.size == 0:
-        crop = img_bgr
-
-    sharp = cv2.addWeighted(img_bgr, 1.35, cv2.GaussianBlur(img_bgr, (3, 3), 1.0), -0.35, 0)
-    sx = max(1, int(round(w * 0.03)))
-    shift_l = cv2.warpAffine(img_bgr, np.float32([[1, 0, -sx], [0, 1, 0]]), (w, h), borderMode=cv2.BORDER_REPLICATE)
-    shift_r = cv2.warpAffine(img_bgr, np.float32([[1, 0, sx], [0, 1, 0]]), (w, h), borderMode=cv2.BORDER_REPLICATE)
-    return [crop, sharp, shift_l, shift_r]

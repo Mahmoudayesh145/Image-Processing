@@ -1,23 +1,29 @@
-﻿# Traffic Sign Classifier Submission
+﻿# Pluto — Traffic Sign Image Classifier
 
-This folder contains the fitted model and the inference code required to classify PNG images.
+## Submission files
+
+- `model.joblib` — main classifier and digit specialist.
+- `predict.py` — image prediction script.
+- `src/` — preprocessing and feature extraction required by the model.
+- `requirements.txt` — runtime dependencies.M
 
 ## Run
 
-Install the dependencies, then run:
+Install dependencies:
 
 ```bash
-python -m pip install -r requirements.txt
+pip install -r requirements.txt
+```
+
+Put the PNG images in a folder, then run:
+
+```bash
 python predict.py --input-dir path/to/images --output-csv predictions.csv
 ```
 
-The input folder is scanned for `.png` files (not recursively). The output CSV has the columns `file_name,class` and contains one row per PNG, with class labels from 0 to 4.
+The output CSV has the columns `file_name,class` and one row for each PNG
+in the input folder. Labels are integers from 0 to 4. If an image cannot be
+read or processed, the predictor assigns fallback label 1 and continues.
 
-## Files
-
-- `model.joblib` — fitted scaler, feature weights, PCA projection, and SVC classifier.
-- `predict.py` — command-line prediction script.
-- `src/` — preprocessing and feature extraction modules required by the model.
-- `requirements.txt` — inference dependencies.
-
-The model bundle uses Python pickle/joblib serialization. Install the listed dependency versions and load this file only from a trusted source.
+The two classifiers are stored in one `model.joblib` file. The predictor
+also needs the Python modules in `src/`; the model file alone is not runnable.
