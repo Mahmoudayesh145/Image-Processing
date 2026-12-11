@@ -6,3 +6,4 @@ data_cache/
 Training Set/
 *.tmp
 .DS_Store
+.venv*/

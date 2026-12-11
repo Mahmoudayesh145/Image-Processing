@@ -150,7 +150,7 @@ class PipelineConfig:
     sp01_ay_c: float = 8.0
     sp01_vc_c: float = 7.0
     sp01_alpha: float = 0.75
-    sp01_thresh: float = 0.46
+    sp01_thresh: float = 0.50
     sp01_trig_p0: float = 0.28
 
     sp12_vb_c: float = 5.0
@@ -184,13 +184,13 @@ class PipelineConfig:
     nystroem_components: int = 650
     custom_feature_keys: Tuple[str, ...] = ()
     extra_pair_specialists: Tuple[Tuple[int, int, float, float], ...] = ()  # (neg_cls, pos_cls, gate_margin, beta)
-    class_prior_multipliers: Tuple[float, ...] = ()
+    class_prior_multipliers: Tuple[float, ...] = (1.15, 1.0, 1.0, 1.0, 1.0)
     unknown_conf_thresh: float = 0.0
     unknown_label: int = -1
-    tta_enabled: bool = True
+    tta_enabled: bool = False
     recursive_input_scan: bool = False
     enable_roi_crop: bool = False
     roi_min_side: int = 88
     roi_pad_ratio: float = 0.14
     custom_prefilter: str = ""
-    active_pillars: Tuple[str, ...] = ("vb", "ay", "vc", "pg")
+    active_pillars: Tuple[str, ...] = ("vc", "pg")
