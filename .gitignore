@@ -1,0 +1,34 @@
+# Ignore dataset folders and archives
+Training Set/
+Training Set phase 2/
+Training Set phase 2.zip
+Training_Set/
+training set/
+training_set/
+dataset/
+data/
+*.zip
+Document2_Two_Hour_Extension.pdf
+
+# Python cache and byte-compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+*_backup.py
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Output and log files
+*.log
+scratch/
+test_out.csv
+predictions.csv

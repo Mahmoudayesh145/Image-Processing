@@ -13,6 +13,8 @@ CLASS_NAMES: Dict[int, str] = {
     2: "No Passing",
     3: "Priority at Intersection",
     4: "Go Straight",
+    5: "Stop",
+    6: "Uneven Road",
 }
 
 @dataclass(frozen=True)
@@ -72,6 +74,6 @@ class PipelineConfig:
     p4_target_c0_rep: int = 2
 
     allowed_extensions: Tuple[str, ...] = (".png",)
-    symmetric_classes: Tuple[int, ...] = (3, 4)
+    symmetric_classes: Tuple[int, ...] = (3, 4, 6)  # Class 5 (Stop) has directional text
     rare_class_ratio: float = 0.35
     extra_rare_classes: Tuple[int, ...] = ()
