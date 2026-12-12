@@ -1,31 +1,17 @@
 #!/usr/bin/env python3
-"""M0 Updated standalone predictor - autograder contract:
+"""Pluto Phase 2 standalone predictor (7 classes) - autograder contract:
     python predict.py --input-dir <dir> --output-csv predictions.csv
 
-Model: Extended 7-Class V2-2+N3 @ PCA 450 main classifier (classes 0-6:
-original 5 + Stop [5] + Uneven Road [6]) + digit-only 0-vs-1 specialist.
-prediction is 0 (Speed Limit 20) or 1 (Speed Limit 30): the final label
-is decided by 0.5 * f01_main + 0.5 * f_specialist (positive -> class 0),
-where f01_main is the main SVC's one-vs-one decision value for the
-(0, 1) pair and f_specialist is the specialist's decision value signed
-toward class 0. Predictions 2/3/4 pass through untouched.
+Model: V2-2+N3 @ PCA 400 main classifier (7 classes: 0..6) + two focused
+binary specialists following the identical gating & blending structure:
+  1. 0-vs-1 digit specialist (gated when main prediction is 0 or 1):
+     blends f01_main with the left-digit specialist decision score.
+  2. 3-vs-6 triangle-interior specialist (gated when main prediction is 3 or 6):
+     blends f36_main with a triangle-interior specialist using luminance HOGs,
+     directional gradients, and center-vs-lower-band cues (T_tri36) to separate
+     Priority at Intersection (3) from Uneven Road (6) without affecting 0/1/2/4/5.
 
-The specialist uses only digit-area feature groups (N3, C_hogL, C_digit,
-B_hp32, B_hpL16, B_hp_geom, A_digL16, A_dig_geom) - no colour/shape
-groups - because a 20 and a 30 sign share colour and shape; only the
-left digit differs. RBF SVC (C=1, class_weight="balanced"), trained on
-class-0/class-1 rows only with damaged class-0 copies weighted 0.3,
-PCA 150, same scaler/clip/Hellinger/L2 recipe as the main model.
-
-Robustness (inherited from the fixed V2-2+N3 predict.py):
-  1. Bundles store SVC support vectors / dual coefficients as float32
-     (size optimisation). sklearn's libsvm needs float64, so they are
-     restored to float64 right after loading.
-  2. One undecodable / odd .png (e.g. macOS '._x.png' junk) no longer
-     aborts the run: that file gets FALLBACK_CLASS and processing
-     continues.
-  3. Images are processed in chunks, so memory stays flat.
-  4. A CSV is always written (header + one row per .png).
+Predictions for classes 2, 4, and 5 pass through untouched from the main SVC.
 """
 import argparse
 import csv
@@ -45,16 +31,18 @@ from src.lean_features import extract_used_features  # noqa: E402
 from src.n3_features import n3_feats  # noqa: E402
 from src.sanitize import load_and_sanitize_image  # noqa: E402
 
-SPREAD = 109.30000305175781  # spread_thresh stored with the training feature cache
+SPREAD = 111.38999938964844  # fallback spread_thresh if absent from bundle
 FALLBACK_CLASS = 1           # largest class; used only if an image cannot be processed
 CHUNK = 512                  # images per batch
 
 R = ["F1_ret_z", "F2_chroma", "F7_ring", "B_hp32", "C_hog48", "C_col",
      "A_colratio", "A_shape", "F4_pol_dt"]
 D = ["C_digit", "C_hogL", "C_hog24", "B_in12_hog", "B_in12_prof"]
-MAIN_GROUPS = R + D + ["B_hpL16", "B_hp_geom", "A_digL16", "A_dig_geom"]  # 10,771 + N3 (372) = 11,143 dims
+MAIN_GROUPS = R + D          # 8,981 dims; N3 (372) appended -> 9,353
 SPEC_GROUPS = ["C_hogL", "C_digit", "B_hp32", "B_hpL16", "B_hp_geom",
                "A_digL16", "A_dig_geom"]  # N3 prepended -> 3,233 dims
+SPEC36_GROUPS = ["F1_ret_z", "B_hp32", "C_hog48", "C_hog24",
+                 "F7_ring", "F4_pol_dt", "T_tri36"]  # 6,286 dims
 
 
 def to_float64(est):
@@ -80,101 +68,82 @@ def recipe_tf(scaler, w, X):
                            1e-6)).astype(np.float32)
 
 
-def feature_rows(path, cfg, n_main, n_spec, main_groups=None):
-    """Return (main_row, spec_row) for one file, or None on any failure."""
+def _ovo_pair_index(classes: np.ndarray, a: int, b: int) -> int:
+    """Return column index for one-vs-one pair (a, b) with a before b in svc.classes_."""
+    cls_list = [int(c) for c in classes]
+    ia, ib = cls_list.index(a), cls_list.index(b)
+    if ia >= ib:
+        raise ValueError(f"Expected class {a} before {b} in {cls_list}")
+    n = len(cls_list)
+    idx = 0
+    for i in range(ia):
+        idx += n - 1 - i
+    return idx + (ib - ia - 1)
+
+
+def feature_rows(path, cfg, spread_thresh, n_main, n_spec, n_spec36=None):
+    """Return (main_row, spec_row, spec36_row) for one file, or None on any failure."""
     try:
         im = load_and_sanitize_image(path)
         if im is None:
             return None
-        feats = extract_used_features(im, SPREAD, cfg)
+        feats = extract_used_features(im, spread_thresh, cfg)
         n3 = n3_feats(im)
-        groups_use = main_groups if main_groups is not None else (MAIN_GROUPS + ["N3"])
-        main_parts = [n3 if g == "N3" else feats[g] for g in groups_use]
-        main_row = np.hstack(main_parts).astype(np.float32)
+        main_row = np.hstack([feats[g] for g in MAIN_GROUPS] + [n3]).astype(np.float32)
         spec_row = np.hstack([n3] + [feats[g] for g in SPEC_GROUPS]).astype(np.float32)
         if main_row.shape[0] != n_main or spec_row.shape[0] != n_spec:
             return None
-        return (np.nan_to_num(main_row, nan=0.0, posinf=0.0, neginf=0.0),
-                np.nan_to_num(spec_row, nan=0.0, posinf=0.0, neginf=0.0))
+        main_row = np.nan_to_num(main_row, nan=0.0, posinf=0.0, neginf=0.0)
+        spec_row = np.nan_to_num(spec_row, nan=0.0, posinf=0.0, neginf=0.0)
+        if n_spec36 is not None:
+            spec36_row = np.hstack([feats[g] for g in SPEC36_GROUPS]).astype(np.float32)
+            if spec36_row.shape[0] != n_spec36:
+                return None
+            spec36_row = np.nan_to_num(spec36_row, nan=0.0, posinf=0.0, neginf=0.0)
+        else:
+            spec36_row = None
+        return main_row, spec_row, spec36_row
     except Exception:
         return None
 
 
-def _ovo_pair_index(classes, c_a: int, c_b: int) -> int:
-    """Return column index of pairwise OVO decision favoring `c_a` over `c_b`."""
-    cls = [int(c) for c in classes]
-    idx = 0
-    for i in range(len(cls)):
-        for j in range(i + 1, len(cls)):
-            if cls[i] == c_a and cls[j] == c_b:
-                return idx
-            idx += 1
-    raise ValueError(f"Pair ({c_a}, {c_b}) not found in SVC classes {cls}")
-
-
-def _slice_cols_for_groups(source_groups, target_groups):
-    """Map `target_groups` into column indices within stacked `source_groups`."""
-    from src.n3_features import N3_DIM
-    dims = {
-        "F1_ret_z": 2224, "F2_chroma": 460, "F7_ring": 964, "B_hp32": 324,
-        "C_hog48": 900, "C_col": 116, "A_colratio": 12, "A_shape": 26,
-        "F4_pol_dt": 256, "C_digit": 207, "C_hogL": 540, "C_hog24": 900,
-        "B_in12_hog": 1764, "B_in12_prof": 288, "B_hpL16": 756,
-        "B_hp_geom": 145, "A_digL16": 756, "A_dig_geom": 133, "N3": N3_DIM,
-    }
-    offsets = {}
-    pos = 0
-    for g in source_groups:
-        d = dims[g]
-        offsets[g] = (pos, pos + d)
-        pos += d
-    return np.concatenate([np.arange(*offsets[g], dtype=np.int64) for g in target_groups])
-
-
-def _apply_binary_svc_specialist(pred, dec_ovo, classes, main_X, spec_bundle, c_pos: int, c_neg: int,
-                                 direct_X=None, spec_cols=None):
-    """Refine `pred in {c_pos, c_neg}` by blending Stage-1 OVO pair margin with binary specialist SVC."""
-    if spec_bundle is None:
-        return pred
-    gate = (pred == c_pos) | (pred == c_neg)
-    if not np.any(gate):
-        return pred
-    p_idx = _ovo_pair_index(classes, min(c_pos, c_neg), max(c_pos, c_neg))
-    f_pair = dec_ovo[gate, p_idx]
-    if c_pos > c_neg:
-        f_pair = -f_pair  # ensure positive means favors c_pos
-
-    X_sub = direct_X[gate] if direct_X is not None else main_X[gate][:, spec_cols]
-    Xs = recipe_tf(spec_bundle["scaler"], spec_bundle["weights"], X_sub)
-    if spec_bundle["pca"] is not None:
-        Xs = spec_bundle["pca"].transform(Xs).astype(np.float32)
-    sp_svc = spec_bundle["models"]["svc"]
-    sp_dec = sp_svc.decision_function(Xs)
-    # sklearn binary SVC classes_ is sorted [c0, c1]; decision >0 favors classes_[1]
-    sp_score_pos = sp_dec if int(sp_svc.classes_[1]) == c_pos else -sp_dec
-
-    w_sp = float(spec_bundle.get("blend_weight", 0.5))
-    blended = (1.0 - w_sp) * f_pair + w_sp * sp_score_pos
-    out = pred.copy()
-    out[gate] = np.where(blended > 0, c_pos, c_neg)
-    return out
-
-
-def predict_chunk(main_bundle, spec_bundle, X_main, X_spec, spec36_bundle=None, spec36_cols=None):
+def predict_chunk(main_bundle, spec_bundle, spec36_bundle, X_main, X_spec, X_spec36=None):
     Xt = recipe_tf(main_bundle["scaler"], main_bundle["weights"], X_main)
     if main_bundle["pca"] is not None:
         Xt = main_bundle["pca"].transform(Xt).astype(np.float32)
     svc = main_bundle["models"]["svc"]
-    pred = svc.predict(Xt)
-    dec_ovo = svc.decision_function(Xt)
+    pred = svc.predict(Xt).copy()
+    df_main = svc.decision_function(Xt)
 
-    pred = _apply_binary_svc_specialist(
-        pred, dec_ovo, svc.classes_, X_main, spec_bundle, c_pos=0, c_neg=1, direct_X=X_spec
-    )
-    if spec36_bundle is not None and spec36_cols is not None:
-        pred = _apply_binary_svc_specialist(
-            pred, dec_ovo, svc.classes_, X_main, spec36_bundle, c_pos=3, c_neg=6, spec_cols=spec36_cols
-        )
+    gate01 = (pred == 0) | (pred == 1)
+    if np.any(gate01):
+        idx01 = _ovo_pair_index(svc.classes_, 0, 1)
+        f01 = df_main[gate01, idx01]  # pair (0,1); >0 favours class 0
+        Xs = recipe_tf(spec_bundle["scaler"], spec_bundle["weights"], X_spec[gate01])
+        if spec_bundle["pca"] is not None:
+            Xs = spec_bundle["pca"].transform(Xs).astype(np.float32)
+        spec_svc = spec_bundle["models"]["svc"]
+        s01 = spec_svc.decision_function(Xs)
+        # classes_ is [0, 1]: decision >0 favours class 1, so negate for class 0
+        spec_score0 = -s01 if int(spec_svc.classes_[0]) == 0 else s01
+        w01 = float(spec_bundle.get("blend_weight", 0.5))
+        pred[gate01] = np.where(w01 * f01 + (1.0 - w01) * spec_score0 > 0, 0, 1)
+
+    if spec36_bundle is not None and X_spec36 is not None:
+        gate36 = (pred == 3) | (pred == 6)
+        if np.any(gate36):
+            idx36 = _ovo_pair_index(svc.classes_, 3, 6)
+            f36 = df_main[gate36, idx36]  # pair (3,6); >0 favours class 3
+            Xs36 = recipe_tf(spec36_bundle["scaler"], spec36_bundle["weights"], X_spec36[gate36])
+            if spec36_bundle["pca"] is not None:
+                Xs36 = spec36_bundle["pca"].transform(Xs36).astype(np.float32)
+            spec36_svc = spec36_bundle["models"]["svc"]
+            s36 = spec36_svc.decision_function(Xs36)
+            # classes_ is [3, 6]: decision >0 favours class 6, so negate for class 3
+            spec_score3 = -s36 if int(spec36_svc.classes_[0]) == 3 else s36
+            w36 = float(spec36_bundle.get("blend_weight", 0.5))
+            pred[gate36] = np.where(w36 * f36 + (1.0 - w36) * spec_score3 > 0, 3, 6)
+
     return [int(v) for v in pred]
 
 
@@ -194,48 +163,53 @@ def main():
         main_bundle = model_bundle["main"]
         spec_bundle = model_bundle["specialist"]
         spec36_bundle = model_bundle.get("specialist_36")
+        spread_thresh = float(model_bundle.get("spread_thresh", SPREAD))
         to_float64(main_bundle["models"]["svc"])
         to_float64(spec_bundle["models"]["svc"])
         if spec36_bundle is not None:
             to_float64(spec36_bundle["models"]["svc"])
         cfg = PipelineConfig()
-        main_groups = main_bundle.get("groups", MAIN_GROUPS + ["N3"])
-        spec36_cols = _slice_cols_for_groups(main_groups, spec36_bundle["groups"]) if spec36_bundle is not None else None
-        valid_classes = {int(c) for c in main_bundle["models"]["svc"].classes_}
         n_main = int(main_bundle["scaler"].n_features_in_)
         n_spec = int(spec_bundle["scaler"].n_features_in_)
+        n_spec36 = int(spec36_bundle["scaler"].n_features_in_) if spec36_bundle is not None else None
 
         for s in range(0, len(files), CHUNK):
             batch = files[s:s + CHUNK]
-            main_rows, spec_rows, ok = [], [], []
+            main_rows, spec_rows, spec36_rows, ok = [], [], [], []
             for p in batch:
-                r = feature_rows(p, cfg, n_main, n_spec, main_groups=main_groups)
+                r = feature_rows(p, cfg, spread_thresh, n_main, n_spec, n_spec36)
                 if r is not None:
                     main_rows.append(r[0])
                     spec_rows.append(r[1])
+                    if n_spec36 is not None:
+                        spec36_rows.append(r[2])
                     ok.append(p)
             if not ok:
                 continue
+            X_s36 = np.vstack(spec36_rows) if n_spec36 is not None else None
             try:
-                out = predict_chunk(main_bundle, spec_bundle,
-                                    np.vstack(main_rows), np.vstack(spec_rows),
-                                    spec36_bundle=spec36_bundle, spec36_cols=spec36_cols)
+                out = predict_chunk(
+                    main_bundle, spec_bundle, spec36_bundle,
+                    np.vstack(main_rows), np.vstack(spec_rows), X_s36,
+                )
             except Exception:
                 out = []
                 for i in range(len(ok)):  # isolate a bad row instead of losing the chunk
                     try:
+                        s36_i = spec36_rows[i][None, :] if n_spec36 is not None else None
                         out.append(predict_chunk(
-                            main_bundle, spec_bundle,
-                            main_rows[i][None, :], spec_rows[i][None, :],
-                            spec36_bundle=spec36_bundle, spec36_cols=spec36_cols)[0])
+                            main_bundle, spec_bundle, spec36_bundle,
+                            main_rows[i][None, :], spec_rows[i][None, :], s36_i)[0])
                     except Exception:
                         out.append(FALLBACK_CLASS)
             for p, y in zip(ok, out):
-                preds[p.name] = y if y in valid_classes else FALLBACK_CLASS
+                preds[p.name] = y if 0 <= y <= 6 else FALLBACK_CLASS
     except Exception as e:  # never leave without a CSV
         print(f"WARNING: pipeline error, using fallback labels: {e!r}", file=sys.stderr)
 
-    with open(args.output_csv, "w", newline="") as f:
+    out_path = Path(args.output_csv)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_path, "w", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
         w.writerow(["file_name", "class"])
         for p in files:

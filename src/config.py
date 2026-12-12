@@ -1,6 +1,6 @@
-"""Central configuration for the M0 Updated traffic sign classifier."""
+"""Central configuration for the Pluto Phase 2 (7-class) traffic sign classifier."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, Tuple
 
 SEED: int = 42
@@ -10,7 +10,7 @@ TARGET_SIZE: int = 64
 CLASS_NAMES: Dict[int, str] = {
     0: "Speed Limit 20",
     1: "Speed Limit 30",
-    2: "No Passing",
+    2: "No Heavy Trucks",
     3: "Priority at Intersection",
     4: "Go Straight",
     5: "Stop",
@@ -72,8 +72,18 @@ class PipelineConfig:
     c0_stress_per_img: int = 10
     other_stress_mod: int = 3  # keep idx % 3 != 2 (67% of non-C0 images)
     p4_target_c0_rep: int = 2
+    c5_mild_per_img: int = 1
+    c5_stress_per_img: int = 2
+    c5_target_rep: int = 1
+    c6_mild_per_img: int = 3
+    c6_stress_per_img: int = 5
+    c6_target_rep: int = 1
+
+    # Specialist blending weights (0 = pure specialist, 1 = pure main OVO)
+    spec01_main_weight: float = 0.5
+    spec36_main_weight: float = 0.5
 
     allowed_extensions: Tuple[str, ...] = (".png",)
-    symmetric_classes: Tuple[int, ...] = (3, 4, 6)  # Class 5 (Stop) has directional text
+    symmetric_classes: Tuple[int, ...] = (3, 4, 6)
     rare_class_ratio: float = 0.35
     extra_rare_classes: Tuple[int, ...] = ()

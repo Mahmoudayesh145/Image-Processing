@@ -19,6 +19,7 @@ from src.features import (contour_shape_stats, extract_digit_geometry,
                           extract_p4_antiglare_chroma,
                           extract_p4_polar_and_dt, extract_p4_retinex_zloc,
                           extract_p4_ring_aligned_hog,
+                          extract_tri36_features,
                           extract_vb_highpass_digits, hog_features,
                           safe_otsu_binary_inv)
 from src.preprocess import (clean_sensor_artifacts, prepare_view_a,
@@ -33,6 +34,8 @@ USED_GROUPS = [
     "C_digit", "C_hogL", "C_hog24", "B_in12_hog", "B_in12_prof",
     # digit specialist extras
     "B_hpL16", "B_hp_geom", "A_digL16", "A_dig_geom",
+    # triangle (3 vs 6) specialist extra
+    "T_tri36",
 ]
 
 
@@ -195,6 +198,7 @@ def extract_used_features(img_bgr: np.ndarray, spread_thresh: float,
     out.update(_view_a_used(va))
     out.update(_view_c_used(vc))
     out.update(_view_p4_used(vp4))
+    out["T_tri36"] = extract_tri36_features(vb, vc, vp4)
     for k in list(out.keys()):
         out[k] = np.nan_to_num(out[k].astype(np.float32),
                                nan=0.0, posinf=0.0, neginf=0.0)

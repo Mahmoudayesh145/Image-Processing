@@ -6,7 +6,7 @@ four preprocessing views (A, B, C, P4). src/lean_features.py assembles
 the 18 used groups from these helpers.
 """
 
-from typing import Dict, Tuple
+from typing import Dict, List, Tuple
 
 import cv2
 import numpy as np
@@ -216,5 +216,62 @@ def extract_p4_ring_aligned_hog(bgr64: np.ndarray, zloc_u8: np.ndarray) -> np.nd
     z_tight = cv2.resize(z_shift[6:58, 6:58], (48, 48), interpolation=cv2.INTER_AREA)
     g_t = (cv2.resize(z_shift[10:54, 10:54], (8, 8), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0).ravel()
     return np.concatenate([hog_features(z_tight, cell_px=8), g_t]).astype(np.float32)
+
+
+def extract_tri36_features(
+    vb: Dict[str, np.ndarray],
+    vc: Dict[str, np.ndarray],
+    vp4: Dict[str, np.ndarray],
+) -> np.ndarray:
+    """Triangle-interior vertical-vs-horizontal & lower-band features for Class 3 vs 6 (1,626 dims)."""
+    zloc = vp4["zloc_u8"]
+    z_tri = cv2.resize(zloc[14:54, 12:52], (32, 32), interpolation=cv2.INTER_AREA)
+    z_tri24 = cv2.resize(zloc[14:54, 12:52], (24, 24), interpolation=cv2.INTER_AREA)
+    dark_z = np.clip((128.0 - z_tri.astype(np.float32)) / 128.0, 0.0, 1.0)
+    gx_z = np.abs(cv2.Sobel(z_tri, cv2.CV_32F, 1, 0, ksize=3)) / 255.0
+    gy_z = np.abs(cv2.Sobel(z_tri, cv2.CV_32F, 0, 1, ksize=3)) / 255.0
+
+    loc32 = vb["loc_norm_32"]
+    dark_hp = np.clip((128.0 - loc32.astype(np.float32)) / 128.0, 0.0, 1.0)
+    loc24 = cv2.resize(loc32[4:31, 3:29], (24, 24), interpolation=cv2.INTER_AREA)
+
+    vc_tri = cv2.resize(vc["gray48"][10:42, 8:40], (24, 24), interpolation=cv2.INTER_AREA)
+    vc_norm = cv2.normalize(vc_tri, None, 0, 255, cv2.NORM_MINMAX)
+    dark_vc = 1.0 - (vc_norm.astype(np.float32) / 255.0)
+
+    g4_dark_z = cv2.resize(dark_z, (4, 4), interpolation=cv2.INTER_AREA).ravel()
+    g4_dark_hp = cv2.resize(dark_hp, (4, 4), interpolation=cv2.INTER_AREA).ravel()
+    g4_gx = cv2.resize(gx_z, (4, 4), interpolation=cv2.INTER_AREA).ravel()
+    g4_gy = cv2.resize(gy_z, (4, 4), interpolation=cv2.INTER_AREA).ravel()
+
+    upper_core_d = float(np.mean(dark_z[6:18, 11:21]))
+    lower_band_d = float(np.mean(dark_z[20:29, 6:26]))
+    upper_core_gx = float(np.mean(gx_z[6:18, 11:21]))
+    lower_band_gy = float(np.mean(gy_z[20:29, 6:26]))
+    dip_c = float(np.mean(dark_z[18:27, 13:19]))
+    humps_lr = 0.5 * (float(np.mean(dark_z[18:27, 6:13])) + float(np.mean(dark_z[18:27, 19:26])))
+    cues = np.array([
+        upper_core_d, lower_band_d, upper_core_d - lower_band_d,
+        upper_core_gx, lower_band_gy, upper_core_gx - lower_band_gy,
+        dip_c, humps_lr, humps_lr - dip_c,
+        float(np.mean(dark_hp[6:18, 11:21])) - float(np.mean(dark_hp[20:29, 6:26])),
+    ], dtype=np.float32)
+
+    return np.concatenate([
+        hog_features(z_tri, cell_px=8),
+        hog_features(z_tri24, cell_px=6),
+        hog_features(loc24, cell_px=6),
+        hog_features(vc_norm, cell_px=6),
+        dark_z.mean(axis=1),
+        dark_z.mean(axis=0),
+        dark_z[:, 11:21].mean(axis=1),
+        dark_z[19:29, :].mean(axis=0),
+        dark_hp[:, 11:21].mean(axis=1),
+        dark_hp[19:29, :].mean(axis=0),
+        dark_vc[:, 8:16].mean(axis=1),
+        dark_vc[14:22, :].mean(axis=0),
+        g4_dark_z, g4_dark_hp, g4_gx, g4_gy, g4_gx - g4_gy,
+        cues,
+    ]).astype(np.float32)
 
 
